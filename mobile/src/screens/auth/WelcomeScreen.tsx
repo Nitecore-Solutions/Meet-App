@@ -8,7 +8,6 @@ import { BrandLockup } from "../../components/Brand";
 import { PrimaryButton } from "../../components/Buttons";
 import { GoogleButton } from "../../components/GoogleButton";
 import { APP_TAGLINE } from "../../constants/config";
-import { useAuth } from "../../context/AuthContext";
 import { colors, spacing } from "../../constants/theme";
 import { useToast } from "../../context/ToastContext";
 import type { AuthStackParamList } from "../../navigation/types";
@@ -17,7 +16,6 @@ type Props = NativeStackScreenProps<AuthStackParamList, "Welcome">;
 
 export function WelcomeScreen({ navigation }: Props) {
   const { showToast } = useToast();
-  const { accountCreated } = useAuth();
 
   function showTerms() {
     Alert.alert(
@@ -55,11 +53,9 @@ export function WelcomeScreen({ navigation }: Props) {
 
         <View style={styles.actions}>
           <PrimaryButton
-            label={accountCreated ? "SIGN IN" : "SIGN UP NOW"}
+            label="SIGN UP"
             pill
-            onPress={() =>
-              navigation.navigate(accountCreated ? "Login" : "SignUp")
-            }
+            onPress={() => navigation.navigate("SignUp")}
             iconRight={<ArrowRight size={18} color={colors.white} strokeWidth={2.4} />}
           />
           <GoogleButton onPress={handleSocial} />
