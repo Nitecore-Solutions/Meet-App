@@ -236,13 +236,10 @@ export async function login(input: LoginInput) {
       "Verify your email before signing in. Check your inbox or request a new code."
     );
   }
-  const { code, expiresAt } = await sendOtp(user, "login");
-  return {
-    otpRequired: true,
-    email,
-    expiresAt,
-    ...devFields("login", code),
-  };
+  // Sign-in is a single step: valid credentials return a session immediately.
+  // Email OTP is only required when creating an account.
+  const tokens: SessionTokens = await issueSession(user.id);
+  return { user: await serializeOwnProfile(user), tokens };
 }
 
 export async function verifyLoginOtp(emailInput: string, code: string) {

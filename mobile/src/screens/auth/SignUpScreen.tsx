@@ -53,10 +53,10 @@ function cityOptions() {
   }));
 }
 
-export function SignUpScreen({ navigation }: Props) {
-  const { registerWithOtp } = useAuth();
-  const [step, setStep] = useState(0);
-  const [email, setEmail] = useState("");
+export function SignUpScreen({ navigation, route }: Props) {
+  const { registerWithOtp, completeSignupProfile } = useAuth();
+  const [step, setStep] = useState(route.params?.step ?? 0);
+  const [email, setEmail] = useState(route.params?.email ?? "");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [day, setDay] = useState("");
@@ -74,12 +74,13 @@ export function SignUpScreen({ navigation }: Props) {
   const cities = useMemo(cityOptions, []);
 
   function goBack() {
-    if (step === 0) {
-      navigation.goBack();
-    } else {
-      setError(null);
-      setStep((current) => Math.max(0, current - 1));
+    const firstStep = route.params?.step ?? 0;
+    if (step <= firstStep) {
+      if (firstStep === 0) navigation.goBack();
+      return;
     }
+    setError(null);
+    setStep((current) => Math.max(firstStep, current - 1));
   }
 
   function next() {
@@ -93,7 +94,30 @@ export function SignUpScreen({ navigation }: Props) {
         return;
       }
       setError(null);
-      setStep(1);
+      setSaving(true);
+      void registerWithOtp({
+        email: email.trim().toLowerCase(),
+        password,
+        name: "New member",
+        day: "01",
+        month: "01",
+        year: "2000",
+        gender,
+        interestedIn,
+        city,
+        cityState,
+      })
+        .then((result) => {
+          navigation.navigate("Otp", {
+            email: email.trim().toLowerCase(),
+            mode: "signup",
+            ...(result.devCode ? { devCode: result.devCode } : {}),
+          });
+        })
+        .catch((caught: unknown) => {
+          setError(caught instanceof Error ? caught.message : "Could not send the code. Try again.");
+        })
+        .finally(() => setSaving(false));
       return;
     }
     if (step === 1) {
@@ -120,7 +144,7 @@ export function SignUpScreen({ navigation }: Props) {
       return;
     }
     setSaving(true);
-    void registerWithOtp({
+    void completeSignupProfile({
       email: email.trim().toLowerCase(),
       password,
       name: name.trim(),
@@ -132,15 +156,8 @@ export function SignUpScreen({ navigation }: Props) {
       city,
       cityState,
     })
-      .then((result) => {
-        navigation.navigate("Otp", {
-          email: email.trim().toLowerCase(),
-          mode: "signup",
-          ...(result.devCode ? { devCode: result.devCode } : {}),
-        });
-      })
       .catch((caught: unknown) => {
-        setError(caught instanceof Error ? caught.message : "Could not start signup. Try again.");
+        setError(caught instanceof Error ? caught.message : "Could not save your profile. Try again.");
       })
       .finally(() => setSaving(false));
   }
@@ -366,7 +383,13 @@ export function SignUpScreen({ navigation }: Props) {
           ) : null}
 
           <PrimaryButton
-            label={step === 4 ? "SEND VERIFICATION CODE" : "NEXT"}
+            label={
+              step === 0
+                ? "SEND VERIFICATION CODE"
+                : step === 4
+                  ? "CREATE ACCOUNT"
+                  : "NEXT"
+            }
             variant="dark"
             onPress={next}
             loading={saving}

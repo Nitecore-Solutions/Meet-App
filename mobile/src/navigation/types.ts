@@ -5,7 +5,7 @@ export type AuthStackParamList = {
   Login: undefined;
   Otp: { email: string; mode: "signup" | "login"; devCode?: string };
   ForgotPassword: undefined;
-  SignUp: undefined;
+  SignUp: { step?: number; email?: string } | undefined;
 };
 
 export type MainTabParamList = {

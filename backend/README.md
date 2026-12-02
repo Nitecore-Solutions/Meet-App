@@ -79,13 +79,12 @@ Database pool size is `DATABASE_POOL_MAX` (default 10). The schema covers
    (default 10-minute expiry). Password must be 8–128 characters.
 2. **Verify signup** — `POST /api/auth/verify-email` with `{ email, code }`.
    Marks `email_verified = true` and returns access + refresh tokens.
-3. **Sign in** — two steps every time: `POST /api/auth/login` with
-   `{ email, password }` validates the credentials and emails a login OTP,
-   returning `{ otpRequired: true, email }`. Then
-   `POST /api/auth/verify-login-otp` with `{ email, code }` returns the tokens —
-   the user never re-enters profile details.
+3. **Sign in** — one step: `POST /api/auth/login` with `{ email, password }`
+   validates the credentials and returns `{ user, tokens }` immediately. No OTP is
+   sent on sign-in. `POST /api/auth/verify-login-otp` is kept only for backwards
+   compatibility and is unused by the app.
 4. **Resend** — `POST /api/auth/resend-otp` with `{ email, purpose }` where
-   purpose is `verify_email` or `login`.
+   purpose is `verify_email` (the app uses this if a signup code expires).
 5. **Forgot password** — `POST /api/auth/forgot-password` always returns
    `{ ok: true }` so accounts cannot be enumerated.
 6. **Reset password** — the email contains a reset link built from `APP_URL`;

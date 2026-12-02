@@ -7,7 +7,7 @@ file, plus `README.md` and `backend/README.md`, before making changes.
 **Repo:** https://github.com/Nitecore-Solutions/Meet-App.git — branch `main`
 **Local workspace:** `F:\Company-Nitecore\Meet-app` (Windows, PowerShell 5.1 — beware
 `echo >>` writes UTF-16; use `Add-Content -Encoding UTF8` or the write tool)
-**Latest commit at time of writing:** `0b21f16` ("Point app at backend IP and allow cleartext traffic")
+**Latest commit at time of writing:** `ab146e9` ("Add HANDOVER.md with full project and VPS state" — not yet pushed). Local uncommitted changes: mobile env/config cleanup + this handover update.
 
 ---
 
@@ -18,9 +18,10 @@ file, plus `README.md` and `backend/README.md`, before making changes.
 - **Backend** — standalone TypeScript/Express 5 API in `backend/`. Raw `ws` WebSockets.
   Persistence is **PostgreSQL installed on the VPS** (no Supabase, no R2, no SQLite).
   Media is stored on the **server's local disk** (`backend/data/uploads`).
-- **Auth** — email + password with **Brevo** email OTP. No phone OTP. JWT access tokens
-  plus SHA-256-hashed refresh tokens in the DB. Google sign-in endpoint exists but is
-  not yet usable (no Client ID — see Pending).
+- **Auth** — email + password with **Brevo** email OTP **at signup only**; sign-in is a
+  single step (no OTP). Forgot-password sends a reset link via Brevo. No phone OTP. JWT
+  access tokens plus SHA-256-hashed refresh tokens in the DB. Google sign-in endpoint
+  exists but is not yet usable (no Client ID — see Pending).
 - **Payments** — currently **mock** (`PAYMENTS_MOCK=true`). Razorpay was removed. User
   has a **TezGateway** account instead; integration is pending (see Pending).
 - **Database fallback** — `@electric-sql/pglite` is a devDependency only; it is used
@@ -72,29 +73,35 @@ curl -s http://127.0.0.1:4000/health
 ```
 NODE_ENV=development
 PORT=4000
-PUBLIC_BASE_URL=https://api.pintupay.in     # STALE — update when new domain is ready
-APP_URL=https://pintupay.in                 # STALE — update when new domain is ready
+PUBLIC_BASE_URL=https://api.pagalpagal.com
+APP_URL=https://pagalpagal.com
+CORS_ORIGINS=https://pagalpagal.com,https://www.pagalpagal.com,http://localhost:8081,http://localhost:19006,http://localhost:3000
 DATABASE_URL=postgresql://pagalpagal:<password>@127.0.0.1:5432/pagalpagal
 DATABASE_SSL=false
 EMAIL_PROVIDER=brevo
 EMAIL_DEV_MODE=false
-BREVO_FROM_EMAIL=noreply@pintupay.in
+BREVO_FROM_EMAIL=kpintu882@gmail.com
 BREVO_FROM_NAME=PagalPagal
-BREVO_TEMPLATE_VERIFY_ID=1
-BREVO_TEMPLATE_RESET_ID=2
+BREVO_TEMPLATE_VERIFY_ID=
+BREVO_TEMPLATE_RESET_ID=
 PAYMENTS_MOCK=true
 REQUIRE_VIDEO_PROBE=true
 EMAIL_RESEND_SECONDS=60
 LOCAL_STORAGE_DIR=data/uploads
 ```
-`BREVO_API_KEY` is set on the server (value intentionally omitted here). Brevo template
-1 = "Your PagalPagal verification code" (`params.name`, `params.OTP`); template 2 =
-"Reset your PagalPagal password" (`params.name`, `params.reset_link`).
+`BREVO_API_KEY` is set on the server (value intentionally omitted here; new key provided
+2026-12-02). The new Brevo account has **no templates**, so both template IDs are empty
+and the backend uses its inline HTML (OTP code / reset link). The only verified sender
+is `kpintu882@gmail.com`; a live delivery test returned Brevo `201` (messageId). To use a
+branded sender like `noreply@pagalpagal.com`, add and verify that sender/domain in Brevo
+first.
 
 TLS: nginx uses a **Cloudflare Origin CA ECC certificate** at
-`/etc/ssl/cloudflare/pintupay.in.pem` / `.key` (SANs `pintupay.in`, `*.pintupay.in`).
-The Let's Encrypt cert still exists in `/etc/letsencrypt/live/pintupay.in/` but is NOT
-in use. `certbot.timer` is disabled (origin cert is valid 15 years).
+`/etc/ssl/cloudflare/pagalpagal.com.pem` / `.key` (SANs `pagalpagal.com`,
+`*.pagalpagal.com`, valid to 2041-11-28). The old `pintupay.in` origin cert files remain
+in `/etc/ssl/cloudflare/` but are no longer referenced. The Let's Encrypt cert still
+exists in `/etc/letsencrypt/live/pintupay.in/` but is NOT in use. Cloudflare SSL mode is
+currently **Full**; switch to **Full (strict)** once verified.
 
 ---
 
@@ -108,34 +115,37 @@ in use. `certbot.timer` is disabled (origin cert is valid 15 years).
 - Cloudflare proxy is NOT used for this domain anymore.
 - **Do not point this domain back to our VPS** — it belongs to another app now.
 
-### `pagalpagal.com` (NEW domain, current work in progress)
-- Cloudflare nameservers entered at registrar: `jasper.ns.cloudflare.com`,
-  `virginia.ns.cloudflare.com`. Status was **PROCESSING** on 2026-12-02.
-- Cloudflare scanned only two `A` records, both `127.0.0.1` and DNS-only:
-  `pagalpagal.com` and `www.pagalpagal.com`.
-- **Next actions required by the user in Cloudflare:**
-  1. Set both records to `129.121.186.158` and enable **Proxied** (orange cloud).
-  2. Add `A` record `api` → `129.121.186.158`, Proxied.
-  3. Click **Continue to activation**; wait for zone = Active.
-  4. Network → **WebSockets On**.
-  5. Cache Rules → bypass cache for `api.pagalpagal.com/*` and `/api/*`.
-  6. Create a **new origin certificate** for `pagalpagal.com` + `*.pagalpagal.com`,
-     validity 5475 days, ECC, and give the cert + key to the agent.
-- Until the new origin cert is installed, Cloudflare SSL mode should be **Full**, not
-  Full (strict). After install, switch to **Full (strict)**.
+### `pagalpagal.com` (NEW domain — CUT OVER 2026-12-02)
+- Cloudflare nameservers at registrar: `jasper.ns.cloudflare.com`,
+  `virginia.ns.cloudflare.com`. Zone is **Active**.
+- DNS: `pagalpagal.com`, `www.pagalpagal.com`, `api.pagalpagal.com` → `129.121.186.158`,
+  all **Proxied** (orange cloud).
+- Network → **WebSockets On**.
+- Cache Rules: one active rule "Bypass cache – API" matching
+  `http.host eq "api.pagalpagal.com"` OR `starts_with(http.request.uri.path, "/api/")`,
+  action **Bypass cache**.
+- New ECC origin certificate (SANs `pagalpagal.com`, `*.pagalpagal.com`, valid to
+  2041-11-28) installed on the VPS. Cloudflare SSL mode is **Full**; switch to
+  **Full (strict)** (user action in Cloudflare).
+- Recommended still pending: **Always Use HTTPS: On** under SSL/TLS → Edge Certificates.
 
-### When the new domain is live, the agent must:
-1. Install the new origin cert into `/etc/ssl/cloudflare/` and update the nginx 443
-   server block `ssl_certificate` / `ssl_certificate_key` paths.
-2. Add `pagalpagal.com www.pagalpagal.com api.pagalpagal.com` to `server_name`.
-3. Update server `.env`: `PUBLIC_BASE_URL=https://api.pagalpagal.com`,
-   `APP_URL=https://pagalpagal.com`, `CORS_ORIGINS=https://pagalpagal.com,https://www.pagalpagal.com,...`.
-4. Restart PM2; verify `https://api.pagalpagal.com/health`.
-5. Update `mobile/.env` and `mobile/.env.example`:
-   `EXPO_PUBLIC_API_BASE_URL=https://api.pagalpagal.com`,
-   `EXPO_PUBLIC_API_FALLBACK_URL=` (empty).
-6. Run mobile typecheck + `npx expo export --platform web`.
-7. Run the full smoke test through the new domain (see §5).
+### Cutover steps completed by the agent on 2026-12-02:
+1. Installed the new origin cert into `/etc/ssl/cloudflare/` and repointed nginx 443
+   `ssl_certificate` / `ssl_certificate_key`.
+2. Replaced old domain names in both nginx `server_name` blocks and HTTP→HTTPS redirects
+   with `pagalpagal.com www.pagalpagal.com api.pagalpagal.com`. Backup:
+   `/etc/nginx/sites-available/pagalpagal.bak.20261202110920`.
+3. Updated server `.env`: `PUBLIC_BASE_URL=https://api.pagalpagal.com`,
+   `APP_URL=https://pagalpagal.com`, updated CORS origins. Backup:
+   `/root/pagal-env-backup-domain-20261202110920`.
+4. Rebuilt backend, restarted PM2, verified `/health` via Cloudflare (api/root/www all 200).
+5. Updated `mobile/.env` and `mobile/.env.example`, removed the stale `pintupay.in`
+   fallback default in `mobile/src/services/api.ts`, and removed the now-unneeded
+   `usesCleartextTraffic` flag from `mobile/app.config.ts`.
+6. Ran `npm run typecheck` + `npx expo export --platform web` — both passed.
+7. Ran the full live smoke test against `https://api.pagalpagal.com` with temporary dev
+   email settings — all sections passed; `.env` restored via trap
+   (`/root/pagal-env-backup-smoke`).
 
 ---
 
@@ -162,16 +172,19 @@ backend/scripts/    smoke.mjs, export-schema.mjs, setup-postgres.sh, deploy.sh
 ### Auth endpoints (`/api/auth`)
 - `POST /register` — email/password + profile details → 6-digit email OTP
 - `POST /verify-email` — `{ email, code }` → tokens (used at signup)
-- `POST /login` — `{ email, password }` → `{ otpRequired: true }` + email OTP (every sign-in)
-- `POST /verify-login-otp` — `{ email, code }` → tokens
+- `POST /login` — `{ email, password }` → `{ user, tokens }` directly (no OTP)
+- `POST /verify-login-otp` — legacy endpoint kept for compatibility; unused by the app
 - `POST /resend-otp` — `{ email, purpose: "verify_email" | "login" }`
 - `POST /forgot-password` — `{ email }` → reset link email (30 min expiry)
 - `POST /reset-password` — `{ token, password }`; revokes all refresh sessions
 - `POST /google` — `{ idToken }` → tokens (needs `GOOGLE_CLIENT_ID`, not configured)
 - `POST /refresh`, `POST /logout`, `GET /session`
 
-Mobile enforces "account created → sign-in only" with an `accountCreated` flag in
-AsyncStorage; signup verification does not start a session, it resets to Login.
+Mobile signup: email/password → OTP → remaining profile steps → app. Verification keeps
+the returned tokens pending and only starts the session after the profile is saved.
+Sign-in goes straight to the app with no OTP. Forgot password lives only on the Login
+screen and calls `/api/auth/forgot-password`; the reset link is rendered by the backend
+`/reset-password` page (served through the nginx proxy on `pagalpagal.com`).
 
 ### Media rules
 - Images (avatar/gallery): stored on VPS disk, `expires_at = NULL` → kept forever.
@@ -221,7 +234,7 @@ Mobile check:
 cd mobile && npm run typecheck && npx expo export --platform web
 ```
 
-Full live verification already passed on `https://api.pintupay.in` while it was
+Full live verification passed on `https://api.pagalpagal.com` on 2026-12-02 (all sections: auth, profile, discovery, chat/WS, media, 8-hour video expiry, password reset, mock billing, token rotation). It previously passed on `https://api.pintupay.in` while it was
 proxied: auth OTP flows, profile updates, discovery with radius/gender filters,
 image uploads, 8-hour video expiry + cleanup, forgot/reset, mock billing, token
 rotation, WebSocket `message:new` to both participants.
@@ -230,8 +243,8 @@ rotation, WebSocket `message:new` to both participants.
 
 ## 6. Pending work / open items
 
-1. **NEW DOMAIN `pagalpagal.com`** — see §3. This is the immediate next task. Need user
-   to finish Cloudflare activation and provide a new origin certificate.
+1. **NEW DOMAIN `pagalpagal.com` — DONE (2026-12-02)** — see §3. Only user-side leftovers:
+   enable **Always Use HTTPS** in Cloudflare and switch SSL mode to **Full (strict)**.
 2. **TezGateway payments** — replace mock/Razorpay billing with one-time UPI orders:
    - User must provide Brevo-style API token from TezGateway dashboard
      (`https://tezgateway.com/smart/dashboard`, left menu → API Details) plus sample
@@ -250,8 +263,10 @@ rotation, WebSocket `message:new` to both participants.
    `PAYMENTS_MOCK=false`; Brevo and DB are already production-ready.
 5. **WebSocket scaling** — `realtime/events.ts` uses an in-process `EventEmitter`;
    single PM2 instance only. Multiple instances need Redis pub/sub.
-6. **Test accounts** — live DB contains many `verify-*@pintupay.in` and
-   `*@smoke.test` accounts created during verification. Clean up if desired.
+6. **Test accounts — cleaned (2026-12-02)** — all `verify-*@pintupay.in`,
+   `*@smoke.test`, `*@test.local` and `otptest@pintupay.in` accounts were deleted, along
+   with their media files and cascaded rows. Only `chandansaricreative@gmail.com`
+   remains. Re-run `/root/cleanup-test-data.sh` on the VPS after any future live test.
 
 ---
 
@@ -268,3 +283,32 @@ rotation, WebSocket `message:new` to both participants.
 - PowerShell 5.1 mangles heredocs/quotes when piped to `ssh`; use `scp` + `bash script.sh`.
 - Never put API keys/DB passwords in the repo — `.env` files are gitignored. Only
   `.env.example` files are committed.
+
+---
+
+## 8. Auth rework + UI verification (2026-12-02)
+
+- Backend `POST /api/auth/login` now returns `{ user, tokens }` directly; OTP is only
+  sent by `/register` (and optionally `/resend-otp` with purpose `login`).
+- Mobile signup is OTP-first: step 1 email/password → OTP screen → remaining profile
+  steps → `PATCH /api/users/me` → session. `verifySignupOtp` stores tokens pending;
+  `completeSignupProfile` finishes the session. Login uses `signInWithPassword`.
+- Forgot-password screen is reachable only from Login and calls
+  `/api/auth/forgot-password`; backend serves the reset page at `/reset-password`.
+- Bugs fixed in `mobile/src/context/DatingContext.tsx`:
+  1. refresh now runs after sign-in (`signedIn` dependency) — previously the deck was
+     empty until the user took an action;
+  2. `markChatRead` uses a ref + stable callback — previously it re-created on every
+     `chats` change and caused an endless `/read` loop from `ChatScreen`.
+- End-to-end verified through the built web app with Playwright + system Chrome:
+  signup with OTP, direct sign-in (no OTP), forgot-password success state, discovery
+  across the app's city list (Chennai/Bengaluru/Delhi NCR/Hyderabad/Kolkata/Mumbai/Pune/
+  Ahmedabad), like → mutual match → chat message sent, plus the earlier backend smoke
+  test (media, video expiry, billing, token rotation).
+- Note: `OnlineScreen`/`deckIds` deliberately filter to `profile.gender !== "man"`,
+  so a female test viewer sees no cards by design. Use a male viewer for discovery tests.
+- Sample data removed for a clean Expo test: all bundled demo portraits
+  (`mobile/assets/profiles/`, `profilePhotos`) and the demo photo library in
+  `PhotosScreen` are gone; only a neutral `avatar-placeholder.png` remains. The local
+  PGlite dev database (`backend/data`) was deleted. The live DB still holds only
+  `chandansaricreative@gmail.com`.

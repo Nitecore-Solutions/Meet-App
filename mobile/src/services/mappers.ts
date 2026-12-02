@@ -1,16 +1,9 @@
 import type { ImageSourcePropType } from "react-native";
 
-import { profilePhotos } from "../data/images";
+import { avatarPlaceholder } from "../data/images";
 import type { Chat, ChatMessage, Gender, Profile, Zodiac } from "../types";
 
-const fallbacks: ImageSourcePropType[] = [
-  profilePhotos.aisha,
-  profilePhotos.khushi,
-  profilePhotos.ishita,
-  profilePhotos.rina,
-  profilePhotos.aarti,
-  profilePhotos.arjun,
-];
+const fallbacks: ImageSourcePropType[] = [avatarPlaceholder];
 
 const ZODIACS: Zodiac[] = [
   "Aquarius", "Pisces", "Aries", "Taurus", "Gemini", "Cancer", "Leo",

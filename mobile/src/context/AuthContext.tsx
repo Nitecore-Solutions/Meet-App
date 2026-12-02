@@ -8,7 +8,7 @@ import React, {
   useState,
 } from "react";
 
-import { profilePhotos } from "../data/images";
+import { avatarPlaceholder } from "../data/images";
 import { defaultMyProfile } from "../data/profiles";
 import {
   apiConfigured,
@@ -60,12 +60,14 @@ type AuthContextValue = {
   /** Legacy mock-mode helpers (used by Welcome/Facebook preview). */
   signIn: (contact: string) => Promise<void>;
   signUp: (draft: SignUpDraft) => Promise<void>;
-  /** Email/password + OTP flow. */
+  /** Email/password sign-in (single step) and signup OTP flow. */
+  signInWithPassword: (email: string, password: string) => Promise<void>;
   requestLoginOtp: (email: string, password: string) => Promise<OtpResponse>;
   verifyLoginOtp: (email: string, code: string) => Promise<void>;
   registerWithOtp: (input: RegisterInput) => Promise<OtpResponse>;
   signInWithGoogle: (idToken: string) => Promise<void>;
   verifySignupOtp: (email: string, code: string) => Promise<void>;
+  completeSignupProfile: (input: RegisterInput) => Promise<void>;
   resendOtp: (email: string, purpose: OtpPurpose) => Promise<SimpleResponse>;
   forgotPassword: (email: string) => Promise<SimpleResponse>;
   updateUser: (patch: Partial<MyProfile>) => void;
@@ -75,6 +77,8 @@ type AuthContextValue = {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 let pendingDraft: RegisterInput | null = null;
+let pendingTokens: SessionTokens | null = null;
+let pendingUser: BackendUser | null = null;
 
 function toAge(day: string, month: string, year: string) {
   const d = Number(day);
@@ -112,8 +116,7 @@ function fromBackendUser(user: BackendUser): MyProfile {
 }
 
 function fromDraft(draft: RegisterInput): MyProfile {
-  const signupPhoto =
-    draft.gender === "woman" ? profilePhotos.aisha : profilePhotos.arjun;
+  const signupPhoto = avatarPlaceholder;
   return {
     ...defaultMyProfile,
     id: "me",
@@ -234,6 +237,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const signInWithPassword = useCallback(
+    async (email: string, password: string) => {
+      if (!apiConfigured) {
+        await signIn(email);
+        return;
+      }
+      const result = await apiFetch<SessionResponse>("/api/auth/login", {
+        method: "POST",
+        body: { email, password },
+      });
+      setAccountCreated(true);
+      await AsyncStorage.setItem(ACCOUNT_KEY, "true").catch(() => {});
+      await finishSession(result.tokens, result.user);
+    },
+    [finishSession, signIn]
+  );
+
   const verifyLoginOtp = useCallback(
     async (email: string, code: string) => {
       if (!apiConfigured) {
@@ -273,19 +293,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const verifySignupOtp = useCallback(
     async (email: string, code: string) => {
       if (apiConfigured) {
-        // Verification only confirms the account. Do not start a session here:
-        // the user must sign in with email + password next.
-        await apiFetch<SessionResponse>("/api/auth/verify-email", {
+        const result = await apiFetch<SessionResponse>("/api/auth/verify-email", {
           method: "POST",
           body: { email, code },
         });
+        // Keep the tokens but do not enter the app yet: the remaining signup
+        // steps fill in the profile first.
+        pendingTokens = result.tokens;
+        pendingUser = result.user;
       }
-      await clearTokens().catch(() => {});
       setAccountCreated(true);
       await AsyncStorage.setItem(ACCOUNT_KEY, "true").catch(() => {});
-      pendingDraft = null;
     },
     []
+  );
+
+  const completeSignupProfile = useCallback(
+    async (input: RegisterInput) => {
+      const patch = {
+        name: input.name.trim(),
+        age: toAge(input.day, input.month, input.year),
+        gender: input.gender,
+        interestedIn: input.interestedIn,
+        city: input.city,
+        state: input.cityState,
+      };
+      let backendUser: BackendUser | undefined = pendingUser ?? undefined;
+      if (apiConfigured && pendingTokens) {
+        const result = await apiFetch<{ user: BackendUser }>("/api/users/me", {
+          method: "PATCH",
+          body: patch,
+          token: pendingTokens.accessToken,
+        });
+        backendUser = result.user;
+      }
+      const tokens = pendingTokens;
+      const draft = { ...(pendingDraft ?? input), ...patch };
+      pendingDraft = null;
+      pendingTokens = null;
+      pendingUser = null;
+      if (tokens) {
+        await finishSession(tokens, backendUser);
+      } else {
+        await signIn(draft.email);
+      }
+    },
+    [finishSession, signIn]
   );
 
   const signInWithGoogle = useCallback(
@@ -352,11 +405,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       accountCreated,
       signIn,
       signUp,
+      signInWithPassword,
       requestLoginOtp,
       verifyLoginOtp,
       registerWithOtp,
       signInWithGoogle,
       verifySignupOtp,
+      completeSignupProfile,
       resendOtp,
       forgotPassword,
       updateUser,
@@ -369,11 +424,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       accountCreated,
       signIn,
       signUp,
+      signInWithPassword,
       requestLoginOtp,
       verifyLoginOtp,
       registerWithOtp,
       signInWithGoogle,
       verifySignupOtp,
+      completeSignupProfile,
       resendOtp,
       forgotPassword,
       updateUser,

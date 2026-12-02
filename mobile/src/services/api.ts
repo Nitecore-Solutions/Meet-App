@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL ?? "").replace(/\/+$/, "");
-const FALLBACK_URL = (process.env.EXPO_PUBLIC_API_FALLBACK_URL ?? "https://pintupay.in").replace(/\/+$/, "");
+const FALLBACK_URL = (process.env.EXPO_PUBLIC_API_FALLBACK_URL ?? "").replace(/\/+$/, "");
 const ACCESS_KEY = "@pagalpagal/access-token";
 const REFRESH_KEY = "@pagalpagal/refresh-token";
 

@@ -9,6 +9,7 @@ import React, {
   useState,
 } from "react";
 
+import { useAuth } from "./AuthContext";
 import { apiConfigured, apiFetch, getAccessToken } from "../services/api";
 import {
   mapBackendConversation,
@@ -96,6 +97,8 @@ export function DatingProvider({ children }: { children: React.ReactNode }) {
   const [visitorIds, setVisitorIds] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
   const hydrated = useRef(false);
+  const chatsRef = useRef<Chat[]>([]);
+  const { signedIn } = useAuth();
 
   useEffect(() => {
     let mounted = true;
@@ -185,10 +188,12 @@ export function DatingProvider({ children }: { children: React.ReactNode }) {
     }
   }, [state.likedIds, state.blockedIds, state.preferences]);
 
+  // Load live data once the API is configured, storage is hydrated and the user
+  // has signed in. Without signedIn here, the first refresh runs before a token
+  // exists and the deck stays empty until the user takes an action.
   useEffect(() => {
-    if (apiConfigured && ready && state.likedIds.length === 0) return;
-    if (apiConfigured && ready) void refresh();
-  }, [apiConfigured, ready, refresh, state.likedIds.length]);
+    if (apiConfigured && ready && signedIn) void refresh();
+  }, [apiConfigured, ready, signedIn, refresh]);
 
   useEffect(() => {
     if (!apiConfigured) return;
@@ -437,9 +442,19 @@ export function DatingProvider({ children }: { children: React.ReactNode }) {
     [chats]
   );
 
+  // Keep a ref so markChatRead has a stable identity. Depending on `chats`
+  // here made ChatScreen's effect re-run after every setChats, causing an
+  // endless /read request loop.
+  useEffect(() => {
+    chatsRef.current = chats;
+  }, [chats]);
+
   const markChatRead = useCallback(async (profileId: string) => {
-    const chat = chats.find((item) => item.profileId === profileId);
-    if (!chat) return;
+    const chat = chatsRef.current.find((item) => item.profileId === profileId);
+    if (!chat || chat.unread === 0) return;
+    chatsRef.current = chatsRef.current.map((item) =>
+      item.profileId === profileId ? { ...item, unread: 0 } : item
+    );
     setChats((current) =>
       current.map((item) => (item.profileId === profileId ? { ...item, unread: 0 } : item))
     );
@@ -450,7 +465,7 @@ export function DatingProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Ignore.
     }
-  }, [chats]);
+  }, []);
 
   const unmatch = useCallback(
     async (profileId: string) => {

@@ -1,5 +1,5 @@
 import type { MyProfile } from "../types";
-import { profilePhotos } from "./images";
+import { avatarPlaceholder } from "./images";
 
 /**
  * Neutral starting shape for the signed-in profile. Real values come from the
@@ -12,7 +12,7 @@ export const defaultMyProfile: MyProfile = {
   city: "",
   state: "",
   distanceKm: 0,
-  photo: profilePhotos.arjun,
+  photo: avatarPlaceholder,
   photos: [],
   online: false,
   verified: false,

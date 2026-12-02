@@ -34,7 +34,7 @@ import { PREMIUM_PLANS } from "../../constants/catalog";
 import { colors, radii, shadow, spacing } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
-import { profilePhotos } from "../../data/images";
+import { avatarPlaceholder } from "../../data/images";
 import type { AppStackParamList } from "../../navigation/types";
 import type { PremiumPlan } from "../../types";
 import { formatRupees } from "../../utils/format";
@@ -275,7 +275,7 @@ export function PremiumScreen({ navigation, route }: Props) {
         ]}
       >
         <ImageBackground
-          source={profilePhotos.couple1}
+          source={avatarPlaceholder}
           style={styles.hero}
           imageStyle={styles.heroImage}
         >

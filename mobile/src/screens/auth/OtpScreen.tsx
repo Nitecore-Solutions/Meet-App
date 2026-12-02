@@ -45,8 +45,8 @@ export function OtpScreen({ navigation, route }: Props) {
     try {
       if (mode === "signup") {
         await verifySignupOtp(email, code);
-        showToast("Account verified. Please sign in with your email and password.", "success");
-        navigation.reset({ index: 0, routes: [{ name: "Login" }] });
+        showToast("Email verified. Finish setting up your profile.", "success");
+        navigation.navigate("SignUp", { step: 1, email });
         return;
       }
       await verifyLoginOtp(email, code);

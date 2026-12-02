@@ -1,14 +1,13 @@
 import React, { useMemo, useState } from "react";
 import {
   Image,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { ImagePlus, Plus, Sparkles, Star, X } from "lucide-react-native";
 
@@ -16,24 +15,20 @@ import { ScreenHeader } from "../../components/ScreenHeader";
 import { colors, radii, shadow, spacing } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
-import { profilePhotos } from "../../data/images";
 import { defaultMyProfile } from "../../data/profiles";
 import type { AppStackParamList } from "../../navigation/types";
 
 type Props = NativeStackScreenProps<AppStackParamList, "Photos">;
 
-const library = Object.entries(profilePhotos).map(([key, source]) => ({
-  key,
-  source,
-}));
-
 export function PhotosScreen({ navigation }: Props) {
   const { user, updateUser } = useAuth();
   const { showToast } = useToast();
-  const insets = useSafeAreaInsets();
   const profile = user ?? defaultMyProfile;
-  const [libraryOpen, setLibraryOpen] = useState(false);
   const photos = profile.photos;
+
+  function notifyUploadUnavailable() {
+    showToast("Photo uploads will be available once gallery access is connected.", "info");
+  }
 
   const slots = useMemo(() => Array.from({ length: 6 }), []);
 
@@ -54,17 +49,6 @@ export function PhotosScreen({ navigation }: Props) {
     const next = photos.filter((_, itemIndex) => itemIndex !== index);
     updateUser({ photos: next, photo: next[0] });
     showToast("Photo removed.", "info");
-  }
-
-  function addPhoto(source: (typeof photos)[number]) {
-    if (photos.length >= 6) {
-      showToast("You can add up to 6 photos.", "info");
-      return;
-    }
-    const next = [...photos, source];
-    updateUser({ photos: next, photo: next[0] });
-    setLibraryOpen(false);
-    showToast("Photo added. Tap it to make it your main photo.", "success");
   }
 
   return (
@@ -133,7 +117,7 @@ export function PhotosScreen({ navigation }: Props) {
                 key={`empty-${index}`}
                 accessibilityRole="button"
                 accessibilityLabel="Add a photo"
-                onPress={() => setLibraryOpen(true)}
+                onPress={notifyUploadUnavailable}
                 style={({ pressed }) => [
                   styles.cell,
                   styles.emptyCell,
@@ -164,7 +148,7 @@ export function PhotosScreen({ navigation }: Props) {
 
         <Pressable
           accessibilityRole="button"
-          onPress={() => setLibraryOpen(true)}
+          onPress={notifyUploadUnavailable}
           style={({ pressed }) => [
             styles.addButton,
             { opacity: pressed ? 0.8 : 1 },
@@ -180,65 +164,6 @@ export function PhotosScreen({ navigation }: Props) {
         </Text>
       </ScrollView>
 
-      <Modal
-        visible={libraryOpen}
-        transparent
-        animationType="slide"
-        statusBarTranslucent
-        onRequestClose={() => setLibraryOpen(false)}
-      >
-        <View style={styles.modalRoot}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setLibraryOpen(false)}
-          />
-          <View
-            style={[
-              styles.sheet,
-              { paddingBottom: Math.max(insets.bottom, spacing.lg) },
-            ]}
-          >
-            <View style={styles.grabber} />
-            <View style={styles.sheetHeader}>
-              <View style={styles.sheetTitles}>
-                <Text style={styles.sheetTitle}>Choose a photo</Text>
-                <Text style={styles.sheetSub}>
-                  Demo photo library — pick one to add to your profile.
-                </Text>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close photo library"
-                onPress={() => setLibraryOpen(false)}
-                style={styles.close}
-              >
-                <X size={18} color={colors.body} strokeWidth={2.3} />
-              </Pressable>
-            </View>
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={styles.libraryContent}
-            >
-              <View style={styles.libraryGrid}>
-                {library.map((item) => (
-                  <Pressable
-                    key={item.key}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Add photo ${item.key}`}
-                    onPress={() => addPhoto(item.source)}
-                    style={({ pressed }) => [
-                      styles.libraryCell,
-                      { opacity: pressed ? 0.7 : 1 },
-                    ]}
-                  >
-                    <Image source={item.source} style={styles.libraryPhoto} />
-                  </Pressable>
-                ))}
-              </View>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
     </SafeAreaView>
   );
 }

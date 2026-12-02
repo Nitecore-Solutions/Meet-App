@@ -1,12 +1,5 @@
 import React from "react";
-import {
-  Alert,
-  Image,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { ArrowRight } from "lucide-react-native";
@@ -16,9 +9,8 @@ import { PrimaryButton } from "../../components/Buttons";
 import { GoogleButton } from "../../components/GoogleButton";
 import { APP_TAGLINE } from "../../constants/config";
 import { useAuth } from "../../context/AuthContext";
-import { colors, radii, spacing } from "../../constants/theme";
+import { colors, spacing } from "../../constants/theme";
 import { useToast } from "../../context/ToastContext";
-import { profilePhotos } from "../../data/images";
 import type { AuthStackParamList } from "../../navigation/types";
 
 type Props = NativeStackScreenProps<AuthStackParamList, "Welcome">;
@@ -45,14 +37,7 @@ export function WelcomeScreen({ navigation }: Props) {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.brandWrap}>
-          <BrandLockup size={32} tagline="Find your kind of crazy" />
-        </View>
-
-        <View style={styles.photoStrip}>
-          <Image source={profilePhotos.arjun} style={styles.photo} />
-          <Image source={profilePhotos.khushi} style={styles.photo} />
-          <Image source={profilePhotos.rohan} style={styles.photo} />
-          <Image source={profilePhotos.aisha} style={styles.photo} />
+          <BrandLockup size={44} tagline="Find your kind of crazy" />
         </View>
 
         <View style={styles.hero}>
@@ -115,19 +100,6 @@ const styles = StyleSheet.create({
   brandWrap: {
     alignItems: "center",
     marginTop: spacing.md,
-  },
-  photoStrip: {
-    flexDirection: "row",
-    gap: 2,
-    height: 188,
-    marginTop: spacing.xxl,
-    borderRadius: radii.sm,
-    overflow: "hidden",
-  },
-  photo: {
-    flex: 1,
-    height: "100%",
-    resizeMode: "cover",
   },
   hero: {
     marginTop: spacing.xxl,

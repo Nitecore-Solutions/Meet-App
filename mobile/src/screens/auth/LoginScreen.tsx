@@ -23,7 +23,7 @@ import type { AuthStackParamList } from "../../navigation/types";
 type Props = NativeStackScreenProps<AuthStackParamList, "Login">;
 
 export function LoginScreen({ navigation }: Props) {
-  const { requestLoginOtp } = useAuth();
+  const { signInWithPassword } = useAuth();
   const { showToast } = useToast();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -40,13 +40,7 @@ export function LoginScreen({ navigation }: Props) {
     setError(null);
     setBusy(true);
     try {
-      const result = await requestLoginOtp(value, password);
-      showToast("We emailed you a 6-digit sign-in code.", "success");
-      navigation.navigate("Otp", {
-        email: value,
-        mode: "login",
-        ...(result.devCode ? { devCode: result.devCode } : {}),
-      });
+      await signInWithPassword(value, password);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not send the code. Try again.");
     } finally {
