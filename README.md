@@ -140,14 +140,12 @@ Start it with `npm run backend` and check `http://127.0.0.1:4000/health`.
 `npm run db:setup` installs/configures PostgreSQL and `npm run deploy` builds and
 starts the API with PM2.
 
-The UI is structured so these APIs can replace the mock layer without rewriting
-screens: `src/data/*` holds seed content, contexts own persisted state, and
-screens call context actions. Copy `mobile/.env.example` to `mobile/.env` and
-set `EXPO_PUBLIC_API_BASE_URL=https://api.pintupay.in` to switch the
-login/signup/OTP screens from preview mode to the real API; the AuthContext then
-calls `/api/auth/*` and stores tokens. The remaining step is
-to connect chat, media and billing screens to `/api/chats`, `/api/media` and
-`/api/billing`.
+The mobile app is wired to the live API. `mobile/.env` sets
+`EXPO_PUBLIC_API_BASE_URL=https://api.pagalpagal.com`; `AuthContext` handles
+signup OTP, direct sign-in, forgot password and token refresh, while
+`DatingContext` handles discovery, likes/matches, conversations, messaging and
+WebSocket events. Chat is live via `/api/chats`. Photo uploads and Plus
+checkout are not connected to `/api/media` / `/api/billing` yet.
 
 ## Notes
 

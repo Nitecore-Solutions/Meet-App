@@ -83,7 +83,8 @@ export function OtpScreen({ navigation, route }: Props) {
         </Text>
         <Text style={styles.subtitle}>
           We sent a 6-digit code to{" "}
-          <Text style={styles.contact}>{email}</Text>. Enter it below to continue.
+          <Text style={styles.contact}>{email}</Text>. Check your spam folder if
+          it isn't in your inbox.
         </Text>
 
         {!apiEnabled ? (

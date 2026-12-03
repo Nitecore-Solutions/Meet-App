@@ -307,6 +307,13 @@ rotation, WebSocket `message:new` to both participants.
   test (media, video expiry, billing, token rotation).
 - Note: `OnlineScreen`/`deckIds` deliberately filter to `profile.gender !== "man"`,
   so a female test viewer sees no cards by design. Use a male viewer for discovery tests.
+- Mobile↔backend integration tightened: `apiFetch` refreshes tokens on 401;
+  `updateUser` PATCHes `/api/users/me`; `fromBackendUser` keeps bio/interests/
+  languages/zodiac/hidden/createdAt; Likes You reads `/api/likes`; chat uses the
+  `matchId` returned by likes and loads history via `/api/chats/:id/messages`;
+  WS handles `match:removed`; the hardcoded "1,248 Online" count is gone.
+- Signup guard that threw "account already exists" for every email (because a
+  stale `accountCreated` flag was set) was removed.
 - Sample data removed for a clean Expo test: all bundled demo portraits
   (`mobile/assets/profiles/`, `profilePhotos`) and the demo photo library in
   `PhotosScreen` are gone; only a neutral `avatar-placeholder.png` remains. The local

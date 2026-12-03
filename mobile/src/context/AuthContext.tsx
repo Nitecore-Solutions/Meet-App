@@ -34,9 +34,28 @@ type BackendUser = {
   state?: string | null;
   gender?: string | null;
   interestedIn?: string | null;
+  bio?: string | null;
+  zodiac?: string | null;
+  languages?: string[];
+  interests?: string[];
+  relationshipStatus?: string | null;
+  lookingFor?: string | null;
+  profession?: string | null;
+  education?: string | null;
+  drinking?: string | null;
+  smoking?: string | null;
+  eating?: string | null;
+  hidden?: Record<string, boolean>;
+  hiddenFields?: Record<string, boolean>;
   isPlus?: boolean;
+  plusExpiresAt?: string | null;
   emailVerified?: boolean;
+  verified?: boolean;
+  facebookVerified?: boolean;
   avatarUrl?: string | null;
+  photos?: { url?: string }[];
+  joinedAt?: string | null;
+  createdAt?: string | null;
 };
 
 type SessionResponse = { user: BackendUser; tokens: SessionTokens };
@@ -70,7 +89,7 @@ type AuthContextValue = {
   completeSignupProfile: (input: RegisterInput) => Promise<void>;
   resendOtp: (email: string, purpose: OtpPurpose) => Promise<SimpleResponse>;
   forgotPassword: (email: string) => Promise<SimpleResponse>;
-  updateUser: (patch: Partial<MyProfile>) => void;
+  updateUser: (patch: Partial<MyProfile>) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -96,6 +115,10 @@ function joinMonth() {
 }
 
 function fromBackendUser(user: BackendUser): MyProfile {
+  const photos = (user.photos ?? [])
+    .map((photo) => photo?.url)
+    .filter((url): url is string => Boolean(url))
+    .map((url) => ({ uri: url } as MyProfile["photo"]));
   return {
     ...defaultMyProfile,
     id: "me",
@@ -108,10 +131,29 @@ function fromBackendUser(user: BackendUser): MyProfile {
     gender: (user.gender as MyProfile["gender"]) ?? defaultMyProfile.gender,
     interestedIn:
       (user.interestedIn as MyProfile["interestedIn"]) ?? defaultMyProfile.interestedIn,
-    verified: Boolean(user.emailVerified),
+    about: user.bio ?? "",
+    zodiac: (user.zodiac as MyProfile["zodiac"]) ?? defaultMyProfile.zodiac,
+    languages: user.languages ?? [],
+    interests: user.interests ?? [],
+    relationshipStatus: user.relationshipStatus ?? "",
+    lookingFor: user.lookingFor ?? "",
+    profession: user.profession ?? "",
+    education: user.education ?? "",
+    drinking: user.drinking ?? "",
+    smoking: user.smoking ?? "",
+    eating: user.eating ?? "",
+    hidden: { ...defaultMyProfile.hidden, ...(user.hidden ?? user.hiddenFields ?? {}) },
+    verified: Boolean(user.verified || user.emailVerified),
+    facebookVerified: Boolean(user.facebookVerified),
     isPlus: Boolean(user.isPlus),
-    photo: user.avatarUrl ? { uri: user.avatarUrl } : defaultMyProfile.photo,
-    joined: joinMonth(),
+    photo: user.avatarUrl ? { uri: user.avatarUrl } : photos[0] ?? defaultMyProfile.photo,
+    photos: photos.length ? photos : [],
+    joined: (user.joinedAt ?? user.createdAt)
+      ? new Date(user.joinedAt ?? user.createdAt ?? "").toLocaleDateString("en-IN", {
+          month: "long",
+          year: "numeric",
+        })
+      : joinMonth(),
   };
 }
 
@@ -270,9 +312,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const registerWithOtp = useCallback(async (input: RegisterInput) => {
-    if (accountCreated) {
-      throw new Error("Your account already exists. Please sign in instead.");
-    }
     pendingDraft = input;
     if (!apiConfigured) return { verificationRequired: true, devCode: "123456", email: input.email };
     return apiFetch<OtpResponse>("/api/auth/register", {
@@ -288,7 +327,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         interestedIn: input.interestedIn,
       },
     });
-  }, [accountCreated]);
+  }, []);
 
   const verifySignupOtp = useCallback(
     async (email: string, code: string) => {
@@ -372,8 +411,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const updateUser = useCallback(
-    (patch: Partial<MyProfile>) => {
-      persistProfile({ ...(user ?? defaultMyProfile), ...patch });
+    async (patch: Partial<MyProfile>) => {
+      const next = { ...(user ?? defaultMyProfile), ...patch };
+      persistProfile(next);
+      if (!apiConfigured) return;
+      const token = await getAccessToken();
+      if (!token) return;
+      const body: Record<string, unknown> = {};
+      if (patch.name !== undefined) body.name = patch.name;
+      if (patch.age !== undefined) body.age = patch.age;
+      if (patch.gender !== undefined) body.gender = patch.gender;
+      if (patch.city !== undefined) body.city = patch.city;
+      if (patch.state !== undefined) body.state = patch.state;
+      if (patch.about !== undefined) body.bio = patch.about;
+      if (patch.relationshipStatus !== undefined) body.relationshipStatus = patch.relationshipStatus;
+      if (patch.lookingFor !== undefined) body.lookingFor = patch.lookingFor;
+      if (patch.profession !== undefined) body.profession = patch.profession;
+      if (patch.education !== undefined) body.education = patch.education;
+      if (patch.drinking !== undefined) body.drinking = patch.drinking;
+      if (patch.smoking !== undefined) body.smoking = patch.smoking;
+      if (patch.eating !== undefined) body.eating = patch.eating;
+      if (patch.zodiac !== undefined) body.zodiac = patch.zodiac;
+      if (patch.languages !== undefined) body.languages = patch.languages;
+      if (patch.interests !== undefined) body.interests = patch.interests;
+      if (patch.interestedIn !== undefined) body.interestedIn = patch.interestedIn;
+      if (patch.hidden !== undefined) body.hiddenFields = patch.hidden;
+      if (Object.keys(body).length === 0) return;
+      try {
+        const result = await apiFetch<{ user: BackendUser }>("/api/users/me", {
+          method: "PATCH",
+          body,
+          token,
+        });
+        persistProfile(fromBackendUser(result.user));
+      } catch {
+        // Keep the optimistic local update if the API is temporarily unavailable.
+      }
     },
     [persistProfile, user]
   );

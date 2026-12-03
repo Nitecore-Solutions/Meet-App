@@ -49,6 +49,7 @@ export function ChatScreen({ navigation, route }: Props) {
     chats,
     getProfile,
     sendMessage,
+    loadMessages,
     markChatRead,
     unmatch,
     blockProfile,
@@ -66,6 +67,11 @@ export function ChatScreen({ navigation, route }: Props) {
   useEffect(() => {
     markChatRead(profileId);
   }, [markChatRead, profileId]);
+
+  const matchId = chats.find((chat) => chat.profileId === profileId)?.id;
+  useEffect(() => {
+    if (matchId) void loadMessages(matchId);
+  }, [loadMessages, matchId]);
 
   useEffect(() => {
     const timer = setTimeout(

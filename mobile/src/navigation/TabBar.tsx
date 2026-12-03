@@ -10,7 +10,6 @@ import {
   UserRound,
 } from "lucide-react-native";
 
-import { ONLINE_NOW } from "../constants/config";
 import { colors, shadow } from "../constants/theme";
 import { useDating } from "../context/DatingContext";
 import type { MainTabParamList } from "./types";
@@ -59,7 +58,7 @@ const tabs: Record<
     ),
   },
   Online: {
-    label: `${ONLINE_NOW.toLocaleString("en-IN")} Online`,
+    label: "Online",
     render: (props) => <OnlineIcon {...props} />,
   },
   LikesYou: {
@@ -93,7 +92,8 @@ export function PagalTabBar({
   navigation,
 }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
-  const { unreadCount, visitorIds } = useDating();
+  const { unreadCount, visitorIds, profiles } = useDating();
+  const onlineCount = profiles.filter((profile) => profile.online).length;
 
   return (
     <View
@@ -163,7 +163,9 @@ export function PagalTabBar({
               ]}
               numberOfLines={1}
             >
-              {config.label}
+              {route.name === "Online"
+                ? `${onlineCount.toLocaleString("en-IN")} Online`
+                : config.label}
             </Text>
           </Pressable>
         );

@@ -33,9 +33,11 @@ export async function apiFetch<T>(
   if (!apiConfigured) throw new ApiError("API_NOT_CONFIGURED", "Backend URL is not configured.", 0);
   const headers: Record<string, string> = {};
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
-  if (options.token) headers.Authorization = `Bearer ${options.token}`;
 
   async function call(base: string): Promise<Response> {
+    const token = options.token ?? (await getAccessToken());
+    if (token) headers.Authorization = `Bearer ${token}`;
+    else delete headers.Authorization;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15_000);
     try {
@@ -75,6 +77,12 @@ export async function apiFetch<T>(
   const payload = (await response.json().catch(() => ({}))) as {
     error?: { code?: string; message?: string };
   };
+  if (response.status === 401 && !path.startsWith("/api/auth/")) {
+    const refreshed = await refreshSession();
+    if (refreshed) {
+      return apiFetch<T>(path, options);
+    }
+  }
   if (!response.ok) {
     throw new ApiError(
       payload.error?.code ?? "API_ERROR",
@@ -83,6 +91,40 @@ export async function apiFetch<T>(
     );
   }
   return payload as T;
+}
+
+let refreshInFlight: Promise<boolean> | null = null;
+
+/** Refresh the access token once per burst of 401s. */
+async function refreshSession(): Promise<boolean> {
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      const refreshToken = await getRefreshToken();
+      if (!refreshToken || !apiConfigured) return false;
+      try {
+        const response = await fetch(`${BASE_URL}/api/auth/refresh`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refreshToken }),
+        });
+        if (!response.ok) {
+          await clearTokens();
+          return false;
+        }
+        const data = await response.json();
+        const tokens = (data.tokens ?? data) as SessionTokens;
+        if (!tokens.accessToken) return false;
+        await saveTokens(tokens);
+        return true;
+      } catch {
+        return false;
+      }
+    })();
+    void refreshInFlight.finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
 }
 
 export async function saveTokens(tokens: SessionTokens) {

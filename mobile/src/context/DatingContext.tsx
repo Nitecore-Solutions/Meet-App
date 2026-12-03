@@ -16,6 +16,7 @@ import {
   mapBackendMessage,
   mapBackendProfile,
   type BackendConversation,
+  type BackendMessage,
   type BackendProfile,
 } from "../services/mappers";
 import type {
@@ -27,6 +28,9 @@ import type {
 } from "../types";
 
 const STORE_KEY = "@pagalpagal/dating/v1";
+
+/** Remember the matchId returned when a like creates a mutual match. */
+const matchIds = new Map<string, string>();
 
 type PersistedState = {
   likedIds: string[];
@@ -47,6 +51,8 @@ type DatingContextValue = {
   preferences: MatchPreferences;
   distanceUnit: DistanceUnit;
   visitorIds: string[];
+  incomingLikes: string[];
+  incomingLikeProfiles: Profile[];
   deckIds: string[];
   unreadCount: number;
   likedProfiles: Profile[];
@@ -62,6 +68,7 @@ type DatingContextValue = {
   unblockProfile: (id: string) => Promise<void>;
   restartDeck: () => Promise<void>;
   ensureChat: (profileId: string) => Promise<string>;
+  loadMessages: (matchId: string) => Promise<void>;
   sendMessage: (profileId: string, text: string) => Promise<void>;
   markChatRead: (profileId: string) => Promise<void>;
   unmatch: (profileId: string) => Promise<void>;
@@ -95,6 +102,7 @@ export function DatingProvider({ children }: { children: React.ReactNode }) {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [chats, setChats] = useState<Chat[]>([]);
   const [visitorIds, setVisitorIds] = useState<string[]>([]);
+  const [incomingLikes, setIncomingLikes] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
   const hydrated = useRef(false);
   const chatsRef = useRef<Chat[]>([]);
@@ -183,6 +191,7 @@ export function DatingProvider({ children }: { children: React.ReactNode }) {
       setProfiles([...merged.values()]);
       setChats(mappedChats);
       setVisitorIds(likes.likes.map((like) => like.profile.id));
+      setIncomingLikes(likes.likes.map((like) => like.profile.id));
     } catch {
       // Keep the previous state if the API is temporarily unavailable.
     }
@@ -234,6 +243,9 @@ export function DatingProvider({ children }: { children: React.ReactNode }) {
             );
           }
           if (data.type === "match:new") void refresh();
+          if (data.type === "match:removed" && data.matchId) {
+            setChats((current) => current.filter((chat) => chat.id !== data.matchId));
+          }
         } catch {
           // Ignore malformed events.
         }
@@ -255,10 +267,11 @@ export function DatingProvider({ children }: { children: React.ReactNode }) {
       if (apiConfigured) {
         try {
           const token = await getAccessToken();
-          const result = await apiFetch<{ matched: boolean }>(`/api/users/${id}/like`, {
-            method: "POST",
-            token: token ?? undefined,
-          });
+          const result = await apiFetch<{ matched: boolean; matchId?: string | null }>(
+            `/api/users/${id}/like`,
+            { method: "POST", token: token ?? undefined }
+          );
+          if (result.matchId) matchIds.set(id, result.matchId);
           if (result.matched) await refresh();
         } catch {
           // Still update locally so the UI stays responsive.
@@ -344,6 +357,21 @@ export function DatingProvider({ children }: { children: React.ReactNode }) {
   const ensureChat = useCallback(async (profileId: string) => {
     const existing = chats.find((chat) => chat.profileId === profileId);
     if (existing) return existing.id;
+    const knownMatchId = matchIds.get(profileId);
+    if (knownMatchId) {
+      setChats((current) => [
+        {
+          id: knownMatchId,
+          profileId,
+          unread: 0,
+          newMatch: true,
+          updatedAt: new Date().toISOString(),
+          messages: [],
+        },
+        ...current,
+      ]);
+      return knownMatchId;
+    }
     if (!apiConfigured) {
       const id = `chat-${profileId}`;
       setChats((current) => [
@@ -385,6 +413,34 @@ export function DatingProvider({ children }: { children: React.ReactNode }) {
       return "";
     }
   }, [chats, getProfile]);
+
+  const loadMessages = useCallback(async (matchId: string) => {
+    if (!apiConfigured) return;
+    const token = await getAccessToken();
+    if (!token) return;
+    try {
+      const result = await apiFetch<{ messages: BackendMessage[] }>(
+        `/api/chats/${matchId}/messages?limit=100`,
+        { token }
+      );
+      const history = result.messages.map((message) => mapBackendMessage(message, ""));
+      setChats((current) =>
+        current.map((chat) =>
+          chat.id === matchId
+            ? {
+                ...chat,
+                messages: [
+                  ...history,
+                  ...chat.messages.filter((message) => !history.some((item) => item.id === message.id)),
+                ],
+              }
+            : chat
+        )
+      );
+    } catch {
+      // Keep whatever messages came from the realtime stream.
+    }
+  }, []);
 
   const sendMessage = useCallback(
     async (profileId: string, text: string) => {
@@ -550,6 +606,8 @@ export function DatingProvider({ children }: { children: React.ReactNode }) {
       preferences: state.preferences,
       distanceUnit: state.distanceUnit,
       visitorIds,
+      incomingLikes,
+      incomingLikeProfiles: byIds(incomingLikes),
       deckIds,
       unreadCount,
       likedProfiles: byIds(state.likedIds),
@@ -565,6 +623,7 @@ export function DatingProvider({ children }: { children: React.ReactNode }) {
       unblockProfile,
       restartDeck,
       ensureChat,
+      loadMessages,
       sendMessage,
       markChatRead,
       unmatch,
@@ -579,6 +638,7 @@ export function DatingProvider({ children }: { children: React.ReactNode }) {
       state,
       chats,
       visitorIds,
+      incomingLikes,
       deckIds,
       unreadCount,
       byIds,
@@ -591,6 +651,7 @@ export function DatingProvider({ children }: { children: React.ReactNode }) {
       unblockProfile,
       restartDeck,
       ensureChat,
+      loadMessages,
       sendMessage,
       markChatRead,
       unmatch,

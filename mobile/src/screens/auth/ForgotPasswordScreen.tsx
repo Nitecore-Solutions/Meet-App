@@ -62,7 +62,7 @@ export function ForgotPasswordScreen({ navigation }: Props) {
               <Text style={styles.successTitle}>Check your inbox</Text>
               <Text style={styles.successText}>
                 If an account exists for {email.trim()}, a reset link is on its
-                way. It expires in 30 minutes.
+                way. Check your spam folder too — it expires in 30 minutes.
               </Text>
               <PrimaryButton
                 label="BACK TO LOGIN"
