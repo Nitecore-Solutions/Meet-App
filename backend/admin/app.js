@@ -86,8 +86,23 @@ async function enterApp() {
 function switchTab(tab) {
   document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   ["overview", "users", "chats"].forEach((t) => { $("tab-" + t).hidden = t !== tab; });
-  const titles = { overview: ["Overview", "A quick look at your community"], users: ["User management", "Search, block and remove members"], chats: ["Chat history", "Read conversations stored on the server"] };
+  const titles = {
+    overview: ["Overview", "A quick look at your community"],
+    users: ["User management", "Search, block and remove members"],
+    chats: ["Chat history", "Read conversations stored on the server"],
+    reports: ["Reports", "User complaints sorted by priority"],
+    moderation: ["Moderation", "Approve or reject pending photos and bios"],
+    payments: ["Payments", "Transactions, refunds and manual adjustments"],
+    plans: ["Plans & Promos", "Edit pricing, durations and promo codes"],
+    blocks: ["Blocks & Grievances", "Who blocked whom and suspended accounts"],
+    settings: ["Account settings", "Change your admin username or password"],
+  };
   $("pageTitle").textContent = titles[tab][0]; $("pageSubtitle").textContent = titles[tab][1];
+  const loaders = {
+    reports: loadReports, moderation: loadModeration, payments: loadPayments,
+    plans: loadPlans, blocks: loadBlocks,
+  };
+  if (loaders[tab]) loaders[tab]();
 }
 document.querySelectorAll(".nav-item").forEach((b) => { b.onclick = () => switchTab(b.dataset.tab); });
 document.querySelectorAll("[data-goto]").forEach((b) => { b.onclick = () => switchTab(b.dataset.goto); });
@@ -184,6 +199,210 @@ async function openChat(id) {
   } catch (e) { toast(e.message); }
 }
 $("chatSearch").oninput = renderChats;
+
+/* ---------------------------- reports ---------------------------- */
+async function loadReports() {
+  try {
+    const status = $("reportStatus").value;
+    const rows = await api(`/api/admin/reports?status=${encodeURIComponent(status)}`);
+    $("reportsTable").innerHTML = rows.length ? rows.map((r) => `<div class="table-row" style="grid-template-columns:1.5fr 1fr 1fr 2fr 1fr 1fr 1.6fr;min-width:900px">
+      <div><strong>#${esc(r.id.slice(0, 8))}</strong><div class="muted">${esc(fmtDate(r.created_at))}</div></div>
+      <div>${esc(r.reporter_name || "?")}<div class="muted">${esc(r.reporter_email || "")}</div></div>
+      <div>${esc(r.reported_name || "?")}<div class="muted">${esc(r.reported_email || "")}</div></div>
+      <div><strong>${esc(r.reason)}</strong><div class="muted">${esc((r.details || "").slice(0, 90))}</div></div>
+      <div><span class="status ${r.priority === "urgent" ? "blocked" : "active"}">${esc(r.priority)}</span></div>
+      <div><span class="pill">${esc(r.status)}</span></div>
+      <div class="actions"><button class="btn soft small" data-rreview="${esc(r.id)}">Review</button><button class="btn primary small" data-rresolve="${esc(r.id)}">Resolve</button><button class="btn ghost small" data-rdismiss="${esc(r.id)}">Dismiss</button></div>
+    </div>`).join("") : `<div class="empty">No reports found.</div>`;
+    const bind = (attr, statusValue) => {
+      $("reportsTable").querySelectorAll(`[data-${attr}]`).forEach((b) => {
+        b.onclick = async () => {
+          await api(`/api/admin/reports/${encodeURIComponent(b.dataset[attr])}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: statusValue }),
+          });
+          toast(`Case marked ${statusValue}`); loadReports();
+        };
+      });
+    };
+    bind("rreview", "reviewing"); bind("rresolve", "resolved"); bind("rdismiss", "dismissed");
+  } catch (e) { toast(e.message); }
+}
+$("reportStatus").onchange = loadReports;
+$("refreshReports").onclick = loadReports;
+
+/* --------------------------- moderation -------------------------- */
+async function loadModeration() {
+  try {
+    const data = await api("/api/admin/moderation");
+    $("photoQueueCount").textContent = `${data.photos.length} pending`;
+    $("photoQueue").innerHTML = data.photos.length ? data.photos.map((p) => `<div class="row">
+      ${p.url ? `<img class="avatar-sm avatar-img" src="${esc(p.url)}" alt="">` : `<span class="avatar-sm">?</span>`}
+      <div class="row-main"><strong>${esc(p.owner_name || "?")}</strong><span>${esc(p.owner_email || "")} · ${esc(p.purpose)} · ${esc(fmtDate(p.created_at))}</span></div>
+      <div class="actions"><button class="btn primary small" data-approve="${esc(p.id)}">Approve</button><button class="btn danger small" data-reject="${esc(p.id)}">Reject</button></div>
+    </div>`).join("") : `<div class="empty">Photo queue is clear.</div>`;
+    $("bioQueueCount").textContent = `${data.bios.length} pending`;
+    $("bioQueue").innerHTML = data.bios.length ? data.bios.map((b) => `<div class="row">
+      <span class="avatar-sm">${esc(initials(b.name))}</span>
+      <div class="row-main"><strong>${esc(b.name)}</strong><span>${esc(b.email || "")} · ${esc(b.bio || "")}</span></div>
+      <div class="actions"><button class="btn primary small" data-bapprove="${esc(b.id)}">Approve</button><button class="btn danger small" data-breject="${esc(b.id)}">Reject</button></div>
+    </div>`).join("") : `<div class="empty">Bio queue is clear.</div>`;
+    const bind = (selector, path, action) => {
+      $(selector).querySelectorAll("button[data]").forEach((btn) => {
+        const attr = Object.keys(btn.dataset)[0];
+        btn.onclick = async () => {
+          await api(`/api/admin/moderation/${path}/${encodeURIComponent(btn.dataset[attr])}`, {
+            method: "PATCH", body: JSON.stringify({ action }),
+          });
+          toast(`${action}ed`); loadModeration();
+        };
+      });
+    };
+    bind("photoQueue", "media", "approve");
+    $("photoQueue").querySelectorAll("[data-reject]").forEach((btn) => {
+      btn.onclick = async () => {
+        await api(`/api/admin/moderation/media/${encodeURIComponent(btn.dataset.reject)}`, { method: "PATCH", body: JSON.stringify({ action: "reject" }) });
+        toast("Photo rejected"); loadModeration();
+      };
+    });
+    $("bioQueue").querySelectorAll("[data-bapprove]").forEach((btn) => {
+      btn.onclick = async () => {
+        await api(`/api/admin/moderation/bio/${encodeURIComponent(btn.dataset.bapprove)}`, { method: "PATCH", body: JSON.stringify({ action: "approve" }) });
+        toast("Bio approved"); loadModeration();
+      };
+    });
+    $("bioQueue").querySelectorAll("[data-breject]").forEach((btn) => {
+      btn.onclick = async () => {
+        await api(`/api/admin/moderation/bio/${encodeURIComponent(btn.dataset.breject)}`, { method: "PATCH", body: JSON.stringify({ action: "reject" }) });
+        toast("Bio rejected"); loadModeration();
+      };
+    });
+  } catch (e) { toast(e.message); }
+}
+
+/* --------------------------- payments ---------------------------- */
+function money(paise) { return `₹${(Number(paise || 0) / 100).toFixed(2)}`; }
+async function loadPayments() {
+  try {
+    const data = await api("/api/admin/transactions");
+    const refunded = new Set(data.adjustments.filter((a) => a.type === "refunded").map((a) => a.checkout_id));
+    $("transactionsTable").innerHTML = data.checkouts.length ? data.checkouts.map((c) => `<div class="table-row" style="grid-template-columns:1.4fr 1fr 1fr 1fr 2fr 1fr;min-width:900px">
+      <div><strong>${esc(c.user_name || "?")}</strong><div class="muted">${esc(c.user_email || "")}</div></div>
+      <div>${esc(c.plan_id)}<div class="muted">${esc(c.mode)}</div></div>
+      <div><span class="status ${c.status === "completed" ? "active" : c.status === "failed" ? "blocked" : "active"}">${refunded.has(c.id) ? "refunded" : esc(c.status)}</span></div>
+      <div>${money(c.amount)}<div class="muted">${esc(c.currency)}</div></div>
+      <div class="muted">${esc(c.payment_id || c.provider_order_id || c.provider_subscription_id || "—")}</div>
+      <div><button class="btn soft small" data-adjust="${esc(c.id)}">Adjust</button></div>
+    </div>`).join("") : `<div class="empty">No transactions yet.</div>`;
+    $("transactionsTable").querySelectorAll("[data-adjust]").forEach((b) => {
+      b.onclick = async () => {
+        const reason = prompt("Reason for adjustment", "Manual adjustment");
+        if (!reason) return;
+        const type = prompt("Type: success, pending, failed, refunded, adjustment", "adjustment");
+        if (!type) return;
+        await api(`/api/admin/transactions/${encodeURIComponent(b.dataset.adjust)}/adjust`, {
+          method: "POST", body: JSON.stringify({ type, amount: 0, reason }),
+        });
+        toast("Adjustment saved"); loadPayments();
+      };
+    });
+    $("adjustmentsTable").innerHTML = data.adjustments.length ? data.adjustments.map((a) => `<div class="row"><span class="avatar-sm">₹</span><div class="row-main"><strong>${esc(a.type)} · ${money(a.amount)}</strong><span>${esc(a.reason)} · by ${esc(a.created_by)} · ${esc(fmtDate(a.created_at))}</span></div></div>`).join("") : `<div class="empty">No manual adjustments.</div>`;
+  } catch (e) { toast(e.message); }
+}
+$("refreshPayments").onclick = loadPayments;
+
+/* ------------------------ plans and promos ----------------------- */
+async function loadPlans() {
+  try {
+    const [plans, promos] = await Promise.all([api("/api/admin/plans"), api("/api/admin/promos")]);
+    $("plansTable").innerHTML = `<div class="table-head"><div>Plan</div><div>Months</div><div>Price</div><div>Per month</div><div>Badge / Active</div></div>` +
+      plans.map((p) => `<div class="table-row" style="grid-template-columns:1.5fr .7fr .8fr .8fr 1.4fr;min-width:700px">
+        <div><strong>${esc(p.label)}</strong><div class="muted">${esc(p.id)}</div></div>
+        <div>${esc(p.months)}</div>
+        <div>₹<input type="number" value="${p.price}" data-price="${esc(p.id)}" style="width:80px"></div>
+        <div>₹<input type="number" value="${p.per_month}" data-per="${esc(p.id)}" style="width:80px"></div>
+        <div><input value="${esc(p.badge || "")}" data-badge="${esc(p.id)}" style="width:90px"> <button class="btn primary small" data-saveplan="${esc(p.id)}">Save</button></div>
+      </div>`).join("");
+    $("plansTable").querySelectorAll("[data-saveplan]").forEach((b) => {
+      b.onclick = async () => {
+        const id = b.dataset.saveplan;
+        await api(`/api/admin/plans/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            price: Number($(`plansTable`).querySelector(`[data-price="${id}"]`).value),
+            perMonth: Number($("plansTable").querySelector(`[data-per="${id}"]`).value),
+            badge: $("plansTable").querySelector(`[data-badge="${id}"]`).value || null,
+          }),
+        });
+        toast("Plan updated"); loadPlans();
+      };
+    });
+    $("promosTable").innerHTML = `<div class="table-head"><div>Code</div><div>Discount</div><div>Uses</div><div>Status</div><div>Actions</div></div>` +
+      (promos.length ? promos.map((p) => `<div class="table-row"><div><strong>${esc(p.code)}</strong></div><div>${esc(p.discount_percent)}%</div><div>${esc(p.used_count)}/${esc(p.max_uses)}</div><div><span class="status ${p.active ? "active" : "blocked"}">${p.active ? "Active" : "Off"}</span></div><div class="actions"><button class="btn ghost small" data-delpromo="${esc(p.code)}">Delete</button></div></div>`).join("") : `<div class="empty">No promo codes.</div>`);
+    $("promosTable").querySelectorAll("[data-delpromo]").forEach((b) => {
+      b.onclick = async () => {
+        await api(`/api/admin/promos/${encodeURIComponent(b.dataset.delpromo)}`, { method: "DELETE" });
+        toast("Promo deleted"); loadPlans();
+      };
+    });
+  } catch (e) { toast(e.message); }
+}
+$("refreshPlans").onclick = loadPlans;
+$("addPromo").onclick = async () => {
+  try {
+    await api("/api/admin/promos", {
+      method: "POST",
+      body: JSON.stringify({
+        code: $("promoCode").value,
+        discountPercent: Number($("promoDiscount").value),
+        maxUses: Number($("promoUses").value || 0),
+      }),
+    });
+    toast("Promo added"); $("promoCode").value = ""; $("promoDiscount").value = ""; $("promoUses").value = ""; loadPlans();
+  } catch (e) { toast(e.message); }
+};
+
+/* ------------------------------ blocks --------------------------- */
+async function loadBlocks() {
+  try {
+    const data = await api("/api/admin/blocks");
+    $("blocksTable").innerHTML = `<div class="table-head"><div>Blocker</div><div>Blocked user</div><div>When</div></div>` +
+      (data.length ? data.map((b) => `<div class="table-row"><div>${esc(b.blocker_name)}<div class="muted">${esc(b.blocker_email)}</div></div><div>${esc(b.blocked_name)}<div class="muted">${esc(b.blocked_email)}</div></div><div>${esc(fmtDate(b.created_at))}</div></div>`).join("") : `<div class="empty">No user blocks recorded.</div>`);
+    const users = state.users.length ? state.users : await api("/api/admin/users");
+    const blocked = users.filter((u) => u.blocked);
+    $("adminBlocks").innerHTML = blocked.length ? blocked.map((u) => `<div class="row">${avatarHtml(u)}<div class="row-main"><strong>${esc(u.name)}</strong><span>${esc(u.email)}</span></div><button class="btn soft small" data-unblock="${esc(u.id)}">Unblock</button></div>`).join("") : `<div class="empty">No suspended accounts.</div>`;
+    $("adminBlocks").querySelectorAll("[data-unblock]").forEach((b) => {
+      b.onclick = async () => {
+        await api(`/api/admin/users/${encodeURIComponent(b.dataset.unblock)}/unblock`, { method: "POST" });
+        toast("User unblocked"); await loadUsers(); loadBlocks();
+      };
+    });
+  } catch (e) { toast(e.message); }
+}
+$("refreshBlocks").onclick = loadBlocks;
+
+/* -------------------------- account settings --------------------- */
+$("changePassword").onclick = async () => {
+  try {
+    await api("/api/admin/account/password", {
+      method: "POST",
+      body: JSON.stringify({ currentPassword: $("currentPassword").value, newPassword: $("newPassword").value }),
+    });
+    toast("Password changed"); $("currentPassword").value = ""; $("newPassword").value = "";
+  } catch (e) { toast(e.message); }
+};
+$("changeUsername").onclick = async () => {
+  try {
+    const result = await api("/api/admin/account/username", {
+      method: "POST",
+      body: JSON.stringify({ newUsername: $("newUsername").value, password: $("usernamePassword").value }),
+    });
+    state.admin = result.admin;
+    $("adminName").textContent = result.admin.name;
+    $("adminAvatar").textContent = initials(result.admin.username);
+    toast("Username changed"); $("newUsername").value = ""; $("usernamePassword").value = "";
+  } catch (e) { toast(e.message); }
+};
 
 /* ---------- boot ---------- */
 if (state.token) { api("/api/admin/session").then(() => enterApp()).catch(() => logout()); }

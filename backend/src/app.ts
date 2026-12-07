@@ -14,6 +14,7 @@ import { billingRouter, razorpayWebhookHandler } from "./routes/billing";
 import { chatRouter } from "./routes/chat";
 import { devStorageDownload, devStorageUpload } from "./routes/dev-storage";
 import { mediaRouter } from "./routes/media";
+import { reportRouter } from "./routes/reports";
 import { discoverRouter, likesRouter, usersRouter } from "./routes/users";
 
 export function createApp() {
@@ -139,6 +140,7 @@ document.getElementById('f').addEventListener('submit', async function(e){
   app.use("/api/media", mediaRouter);
   app.use("/api/chats", chatRouter);
   app.use("/api/billing", billingRouter);
+  app.use("/api/reports", reportRouter);
   app.use("/api/admin", adminRouter);
 
   app.use((_req, res) => {

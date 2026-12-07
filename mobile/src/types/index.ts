@@ -123,5 +123,7 @@ export type PremiumPlan = {
   label: string;
   price: number;
   perMonth: number;
-  badge?: string;
+  badge?: string | null;
+  months?: number;
+  currency?: string;
 };

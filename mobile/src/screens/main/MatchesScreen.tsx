@@ -36,6 +36,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useDating } from "../../context/DatingContext";
 import { useToast } from "../../context/ToastContext";
 import type { AppStackParamList } from "../../navigation/types";
+import { submitUserReport } from "../../services/api";
 import type { ReportReason } from "../../types";
 
 export function MatchesScreen() {
@@ -111,10 +112,15 @@ export function MatchesScreen() {
     }
   }
 
-  function submitReport(reason: ReportReason) {
+  async function submitReport(reason: ReportReason, details: string) {
     if (!profile) return;
-    showToast(`Report sent: ${reason}. Our team will review it.`, "success");
-    skipProfile(profile.id);
+    try {
+      await submitUserReport(profile.id, reason, details);
+      showToast(`Report sent: ${reason}. Our team will review it.`, "success");
+      skipProfile(profile.id);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Could not send the report.", "error");
+    }
   }
 
   const mobile = useMemo(() => {

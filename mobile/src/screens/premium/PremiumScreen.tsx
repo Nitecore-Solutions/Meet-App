@@ -30,7 +30,7 @@ import {
 
 import { PrimaryButton } from "../../components/Buttons";
 import { Pill } from "../../components/Section";
-import { PREMIUM_PLANS } from "../../constants/catalog";
+import { usePlans } from "../../hooks/usePlans";
 import { colors, radii, shadow, spacing } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
@@ -97,7 +97,8 @@ export function PremiumScreen({ navigation, route }: Props) {
   const planScroll = useRef<ScrollView>(null);
   const paymentTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const [selectedId, setSelectedId] = useState(PREMIUM_PLANS[0].id);
+  const plans = usePlans();
+  const [selectedId, setSelectedId] = useState(plans[0]?.id ?? "12m");
   const [featureIndex, setFeatureIndex] = useState(0);
   const [payOpen, setPayOpen] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<"upi" | "card">("upi");
@@ -106,7 +107,7 @@ export function PremiumScreen({ navigation, route }: Props) {
   const [membershipEnd, setMembershipEnd] = useState("");
 
   const selectedPlan =
-    PREMIUM_PLANS.find((plan) => plan.id === selectedId) ?? PREMIUM_PLANS[0];
+    plans.find((plan) => plan.id === selectedId) ?? plans[0] ?? { id: "12m", label: "12 Months", price: 2499, perMonth: 208 };
   const pageWidth = Math.max(260, width - spacing.xl * 2);
   const isPlus = Boolean(user?.isPlus);
   const firstName = user?.name?.split(" ")[0] ?? "there";
@@ -414,7 +415,7 @@ export function PremiumScreen({ navigation, route }: Props) {
           </View>
 
           <View style={styles.plans}>
-            {PREMIUM_PLANS.map((plan) => {
+            {plans.map((plan) => {
               const active = plan.id === selectedPlan.id;
               return (
                 <Pressable

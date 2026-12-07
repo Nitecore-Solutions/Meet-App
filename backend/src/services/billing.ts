@@ -75,7 +75,35 @@ type RazorpaySubscription = {
   current_end?: number;
 };
 
-function getPlan(planId: string) {
+type AdminPlanRow = {
+  id: string;
+  label: string;
+  months: number;
+  price: number;
+  per_month: number;
+  badge: string | null;
+  active: boolean;
+};
+
+function planFromRow(row: AdminPlanRow): PlusPlan {
+  return {
+    id: row.id,
+    label: row.label,
+    months: row.months,
+    price: row.price,
+    pricePaise: row.price * 100,
+    currency: "INR",
+    perMonth: row.per_month,
+    ...(row.badge ? { badge: row.badge } : {}),
+  };
+}
+
+async function getPlan(planId: string) {
+  const row = await queryOne<AdminPlanRow>(
+    "SELECT id, label, months, price, per_month, badge, active FROM admin_plans WHERE id = $1 AND active = TRUE",
+    [planId]
+  );
+  if (row) return planFromRow(row);
   const plan = PLUS_PLANS.find((item) => item.id === planId);
   if (!plan) throw badRequest("INVALID_PLAN", "Choose a valid Plus plan.");
   return plan;
@@ -93,9 +121,13 @@ function publicPlan(plan: PlusPlan) {
   };
 }
 
-export function listPlans() {
+export async function listPlans() {
+  const rows = (await query<AdminPlanRow>(
+    "SELECT id, label, months, price, per_month, badge, active FROM admin_plans WHERE active = TRUE ORDER BY months DESC"
+  )).rows;
+  const plans = (rows.length ? rows.map(planFromRow) : PLUS_PLANS).map(publicPlan);
   return {
-    plans: PLUS_PLANS.map(publicPlan),
+    plans,
     currency: "INR",
     mock: config.razorpay.mock,
     razorpayKeyId: config.razorpay.mock ? null : config.razorpay.keyId,
@@ -230,7 +262,7 @@ export async function createCheckout(
 ) {
   const user = await queryOne<UserRow>("SELECT * FROM users WHERE id = $1", [userId]);
   if (!user) throw notFound("USER_NOT_FOUND", "That profile could not be found.");
-  const plan = getPlan(planId);
+  const plan = await getPlan(planId);
 
   if (config.razorpay.mock) {
     const checkout = await createCheckoutRow(user.id, plan, "mock");
@@ -431,7 +463,7 @@ async function activateCheckout(
       throw conflict("CHECKOUT_FAILED", "That checkout failed. Start a new one.");
     }
 
-    const plan = getPlan(checkout.plan_id);
+    const plan = await getPlan(checkout.plan_id);
     const userResult = await tx.query<UserRow>(
       "SELECT * FROM users WHERE id = $1 FOR UPDATE",
       [checkout.user_id]
@@ -626,7 +658,7 @@ async function extendRecurringSubscription(
   subscription: SubscriptionRow,
   paymentId: string | null
 ) {
-  const plan = getPlan(subscription.plan_id);
+  const plan = await getPlan(subscription.plan_id);
   const user = await queryOne<UserRow>("SELECT * FROM users WHERE id = $1", [
     subscription.user_id,
   ]);

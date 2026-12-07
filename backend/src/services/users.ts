@@ -243,7 +243,7 @@ export async function serializePublicProfile(
     gender: hidden.gender ? null : user.gender,
     city: hidden.city ? null : user.city,
     state: hidden.city ? null : user.state,
-    bio: user.bio,
+    bio: user.bio_status === "approved" ? user.bio : null,
     relationshipStatus: hidden.relationship ? null : user.relationship_status,
     lookingFor: hidden.relationship ? null : user.looking_for,
     profession: hidden.profession ? null : user.profession,
@@ -274,6 +274,7 @@ export async function serializeOwnProfile(user: UserRow): Promise<OwnProfile> {
   const base = await serializePublicProfile(user);
   return {
     ...base,
+    bio: user.bio,
     email: user.email,
     emailVerified: Boolean(user.email_verified),
     interestedIn: user.interested_in,
@@ -343,6 +344,10 @@ export async function updateUser(userId: string, patch: UserUpdate) {
     }
     params.push(storedValue);
     sets.push(`${column} = $${params.length}`);
+  }
+  if (patch.bio !== undefined) {
+    params.push("pending");
+    sets.push(`bio_status = $${params.length}`);
   }
   if (sets.length === 0) return getOwnProfile(userId);
 

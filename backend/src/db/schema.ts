@@ -278,4 +278,70 @@ CREATE TABLE IF NOT EXISTS admin_blocks (
   reason TEXT,
   created_at TIMESTAMPTZ NOT NULL
 );
+
+-- Admin account credentials are stored here after the first boot, so the
+-- password and username can be changed from the dashboard without editing .env.
+CREATE TABLE IF NOT EXISTS admin_credentials (
+  username TEXT PRIMARY KEY,
+  password_hash TEXT NOT NULL,
+  display_name TEXT NOT NULL DEFAULT 'Administrator',
+  updated_at TIMESTAMPTZ NOT NULL
+);
+
+-- Admin-editable plans/pricing (seeded from the compiled defaults on boot).
+CREATE TABLE IF NOT EXISTS admin_plans (
+  id TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  months INTEGER NOT NULL,
+  price INTEGER NOT NULL,
+  per_month INTEGER NOT NULL,
+  badge TEXT,
+  features TEXT,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  updated_at TIMESTAMPTZ NOT NULL
+);
+
+-- Manual payment adjustments and refund logs.
+CREATE TABLE IF NOT EXISTS admin_adjustments (
+  id TEXT PRIMARY KEY,
+  user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  checkout_id TEXT,
+  type TEXT NOT NULL CHECK (type IN ('success', 'pending', 'failed', 'refunded', 'adjustment')),
+  amount INTEGER NOT NULL DEFAULT 0,
+  reason TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL
+);
+
+-- User reports (fake ID, harassment, spam, inappropriate photos, etc.).
+CREATE TABLE IF NOT EXISTS content_reports (
+  id TEXT PRIMARY KEY,
+  reporter_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  reported_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  reason TEXT NOT NULL,
+  details TEXT,
+  priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('low', 'normal', 'high', 'urgent')),
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'reviewing', 'resolved', 'dismissed')),
+  resolution TEXT,
+  created_at TIMESTAMPTZ NOT NULL,
+  resolved_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS content_reports_status_idx ON content_reports(status, priority, created_at DESC);
+
+-- Promo codes / passes.
+CREATE TABLE IF NOT EXISTS promo_codes (
+  code TEXT PRIMARY KEY,
+  discount_percent INTEGER NOT NULL DEFAULT 0,
+  max_uses INTEGER NOT NULL DEFAULT 0,
+  used_count INTEGER NOT NULL DEFAULT 0,
+  expires_at TIMESTAMPTZ,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL
+);
+
+-- Human moderation state for gallery/avatar media and bios.
+ALTER TABLE media ADD COLUMN IF NOT EXISTS moderation_status TEXT NOT NULL DEFAULT 'approved'
+  CHECK (moderation_status IN ('pending', 'approved', 'rejected'));
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bio_status TEXT NOT NULL DEFAULT 'approved'
+  CHECK (bio_status IN ('pending', 'approved', 'rejected'));
 `;

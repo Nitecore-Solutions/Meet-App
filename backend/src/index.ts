@@ -2,6 +2,7 @@ import http from "node:http";
 import { config } from "./config";
 import { closeDatabase, initializeDatabase, query } from "./db";
 import { createApp } from "./app";
+import { ensureAdminCredentials } from "./routes/admin";
 import { attachRealtimeServer, closeRealtimeServer } from "./realtime/hub";
 import { cleanupExpiredMedia } from "./services/media";
 import { addDaysIso, nowIso } from "./utils/crypto";
@@ -45,6 +46,7 @@ async function runMediaCleanup() {
 
 async function bootstrap() {
   await initializeDatabase();
+  await ensureAdminCredentials();
 
   const app = createApp();
   const server = http.createServer(app);

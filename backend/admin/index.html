@@ -43,6 +43,12 @@
         <button class="nav-item active" data-tab="overview"><span class="icon">◈</span> Overview</button>
         <button class="nav-item" data-tab="users"><span class="icon">♙</span> User management</button>
         <button class="nav-item" data-tab="chats"><span class="icon">✉</span> Chat history</button>
+        <button class="nav-item" data-tab="reports"><span class="icon">⚑</span> Reports</button>
+        <button class="nav-item" data-tab="moderation"><span class="icon">◐</span> Moderation</button>
+        <button class="nav-item" data-tab="payments"><span class="icon">₹</span> Payments</button>
+        <button class="nav-item" data-tab="plans"><span class="icon">✦</span> Plans &amp; Promos</button>
+        <button class="nav-item" data-tab="blocks"><span class="icon">⊘</span> Blocks &amp; Grievances</button>
+        <button class="nav-item" data-tab="settings"><span class="icon">⚙</span> Account settings</button>
       </nav>
       <div class="sidebar-foot">
         <div class="admin-chip"><span class="avatar" id="adminAvatar">A</span><div><strong id="adminName">Admin</strong><span id="adminEmail"></span></div></div>
@@ -94,6 +100,53 @@
       </section>
     </main>
   </div>
+
+  <!-- REPORTS -->
+  <section id="tab-reports" class="tab-panel" hidden>
+    <div class="toolbar"><select id="reportStatus" class="select"><option value="all">All cases</option><option value="open">Open</option><option value="reviewing">Reviewing</option><option value="resolved">Resolved</option><option value="dismissed">Dismissed</option></select><button id="refreshReports" class="btn soft">Refresh</button></div>
+    <div class="panel"><div id="reportsTable" class="table"></div></div>
+  </section>
+
+  <!-- MODERATION -->
+  <section id="tab-moderation" class="tab-panel" hidden>
+    <div class="panel"><div class="panel-head"><h3>Photo moderation queue</h3><span id="photoQueueCount" class="pill"></span></div><div id="photoQueue" class="rows"></div></div>
+    <div class="panel"><div class="panel-head"><h3>Bio moderation queue</h3><span id="bioQueueCount" class="pill"></span></div><div id="bioQueue" class="rows"></div></div>
+  </section>
+
+  <!-- PAYMENTS -->
+  <section id="tab-payments" class="tab-panel" hidden>
+    <div class="panel"><div class="panel-head"><h3>Transactions</h3><button id="refreshPayments" class="btn soft">Refresh</button></div><div id="transactionsTable" class="table"></div></div>
+    <div class="panel"><div class="panel-head"><h3>Adjustments &amp; refund log</h3></div><div id="adjustmentsTable" class="rows"></div></div>
+  </section>
+
+  <!-- PLANS & PROMOS -->
+  <section id="tab-plans" class="tab-panel" hidden>
+    <div class="panel"><div class="panel-head"><h3>Plans &amp; pricing</h3><button id="refreshPlans" class="btn soft">Refresh</button></div><div id="plansTable" class="table"></div></div>
+    <div class="panel"><div class="panel-head"><h3>Promo codes</h3></div><div class="promo-form"><input id="promoCode" class="search" placeholder="CODE"><input id="promoDiscount" class="search" type="number" placeholder="Discount %"><input id="promoUses" class="search" type="number" placeholder="Max uses"><button id="addPromo" class="btn primary">Add promo</button></div><div id="promosTable" class="table"></div></div>
+  </section>
+
+  <!-- BLOCKS -->
+  <section id="tab-blocks" class="tab-panel" hidden>
+    <div class="panel"><div class="panel-head"><h3>Who blocked whom</h3><button id="refreshBlocks" class="btn soft">Refresh</button></div><div id="blocksTable" class="table"></div></div>
+    <div class="panel"><div class="panel-head"><h3>Administratively suspended users</h3></div><div id="adminBlocks" class="rows"></div></div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="tab-settings" class="tab-panel" hidden>
+    <div class="panel settings-card">
+      <div class="panel-head"><h3>Admin account</h3></div>
+      <div class="settings-body">
+        <label>Admin username<input id="newUsername" class="search" placeholder="New username"></label>
+        <label>Confirm password<input id="usernamePassword" class="search" type="password" placeholder="Current password"></label>
+        <button id="changeUsername" class="btn soft">Change username</button>
+        <hr>
+        <label>Current password<input id="currentPassword" class="search" type="password"></label>
+        <label>New password<input id="newPassword" class="search" type="password" placeholder="At least 8 characters"></label>
+        <button id="changePassword" class="btn primary">Change password</button>
+        <p class="fineprint">Lost access? On the VPS run: <code>bash /var/www/Meet-App/backend/scripts/reset-admin-password.sh NEW_PASSWORD</code></p>
+      </div>
+    </div>
+  </section>
 
   <!-- MODAL -->
   <div id="modal" class="modal" hidden>

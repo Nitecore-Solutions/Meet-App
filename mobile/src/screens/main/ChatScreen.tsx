@@ -37,6 +37,7 @@ import { useDating } from "../../context/DatingContext";
 import { useToast } from "../../context/ToastContext";
 import type { AppStackParamList } from "../../navigation/types";
 import { pickFromGallery, uploadPickedAsset } from "../../services/media";
+import { submitUserReport } from "../../services/api";
 import type { ReportReason } from "../../types";
 import { formatChatTime } from "../../utils/format";
 
@@ -123,8 +124,13 @@ export function ChatScreen({ navigation, route }: Props) {
     }
   }
 
-  function submitReport(reason: ReportReason) {
-    showToast(`Report sent: ${reason}. Our team will review it.`, "success");
+  async function submitReport(reason: ReportReason, details: string) {
+    try {
+      await submitUserReport(profileId, reason, details);
+      showToast(`Report sent: ${reason}. Our team will review it.`, "success");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Could not send the report.", "error");
+    }
   }
 
   return (

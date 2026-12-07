@@ -32,8 +32,8 @@ const mockCompleteSchema = z.object({
   checkoutId: z.string().trim().min(1).max(64),
 });
 
-billingRouter.get("/plans", (_req, res) => {
-  res.json(listPlans());
+billingRouter.get("/plans", async (_req, res) => {
+  res.json(await listPlans());
 });
 
 billingRouter.get("/status", requireAuth, async (req, res) => {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { PREMIUM_PLANS } from "../constants/catalog";
 import { useAuth } from "../context/AuthContext";
+import { usePlans } from "./usePlans";
 import { apiFetch, getAccessToken } from "../services/api";
 
 export type OrderStatus = "Active" | "Completed" | "Expired" | "Cancelled" | "Refunded";
@@ -55,6 +55,7 @@ function formatDate(value: string | null | undefined): string {
 /** Real purchases from the server — no demo data. Payment providers are added later. */
 export function useOrders() {
   const { signedIn, apiEnabled } = useAuth();
+  const plans = usePlans();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -70,7 +71,7 @@ export function useOrders() {
       const status = await apiFetch<BillingStatus>("/api/billing/status", { token });
       const now = Date.now();
       const next = (status.subscriptions ?? []).map((subscription): Order => {
-        const plan = PREMIUM_PLANS.find((item) => item.id === subscription.plan_id);
+        const plan = plans.find((item) => item.id === subscription.plan_id);
         const ended = subscription.ends_at ? new Date(subscription.ends_at).getTime() < now : false;
         let state: OrderStatus = "Completed";
         if (subscription.cancelled_at) state = "Cancelled";
@@ -113,7 +114,7 @@ export function useOrders() {
     } finally {
       setLoading(false);
     }
-  }, [apiEnabled, signedIn]);
+  }, [apiEnabled, signedIn, plans]);
 
   useEffect(() => {
     void refresh();

@@ -9,6 +9,7 @@ export type UserRow = {
   city: string | null;
   state: string | null;
   bio: string | null;
+  bio_status: "pending" | "approved" | "rejected";
   avatar_url: string | null;
   avatar_media_id: string | null;
   relationship_status: string | null;
@@ -80,6 +81,7 @@ export type MediaRow = {
   duration_seconds: number | null;
   duration_verified: boolean;
   status: MediaStatus;
+  moderation_status: "pending" | "approved" | "rejected";
   created_at: string;
   completed_at: string | null;
   expires_at: string | null;

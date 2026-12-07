@@ -155,3 +155,11 @@ export async function getRefreshToken() {
 export async function clearTokens() {
   await Promise.all([AsyncStorage.removeItem(ACCESS_KEY), AsyncStorage.removeItem(REFRESH_KEY)]);
 }
+
+/** Send a user report to the backend so it appears in the admin reports queue. */
+export async function submitUserReport(reportedId: string, reason: string, details: string) {
+  return apiFetch<{ ok: boolean }>("/api/reports", {
+    method: "POST",
+    body: { reportedId, reason, details },
+  });
+}

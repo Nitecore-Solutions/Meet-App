@@ -247,9 +247,9 @@ export async function initMediaUploads(
     const row = await queryOne<MediaRow>(
       `INSERT INTO media
         (id, owner_id, purpose, kind, storage_driver, storage_key, mime_type, size_bytes,
-         declared_duration_seconds, duration_seconds, duration_verified, status, created_at,
-         completed_at, expires_at, deleted_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NULL,FALSE,'pending',$10,NULL,NULL,NULL)
+         declared_duration_seconds, duration_seconds, duration_verified, status, moderation_status,
+         created_at, completed_at, expires_at, deleted_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NULL,FALSE,'pending',CASE WHEN $3 IN ('avatar','gallery') THEN 'pending' ELSE 'approved' END,$10,NULL,NULL,NULL)
        RETURNING *`,
       [
         id,
@@ -461,7 +461,12 @@ export async function cleanupExpiredMedia() {
 export async function getAvatarForUser(user: UserRow) {
   if (user.avatar_media_id) {
     const media = await getMediaRow(user.avatar_media_id);
-    if (media && effectiveStatus(media) === "ready" && media.storage_key) {
+    if (
+      media &&
+      effectiveStatus(media) === "ready" &&
+      media.moderation_status === "approved" &&
+      media.storage_key
+    ) {
       return {
         id: media.id,
         url: await storage.getDownloadUrl(media.storage_key, media.mime_type),
@@ -485,7 +490,7 @@ export async function listUserPhotos(userId: string): Promise<UserPhoto[]> {
   const photos: UserPhoto[] = [];
   for (const row of rows.rows) {
     const media = await serializeMedia(row);
-    if (media.status !== "ready") continue;
+    if (media.status !== "ready" || row.moderation_status !== "approved") continue;
     photos.push({
       photoId: row.photo_id,
       mediaId: row.id,

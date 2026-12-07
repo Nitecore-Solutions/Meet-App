@@ -41,6 +41,7 @@ import { colors, radii, shadow, spacing } from "../../constants/theme";
 import { useDating } from "../../context/DatingContext";
 import { useToast } from "../../context/ToastContext";
 import type { AppStackParamList } from "../../navigation/types";
+import { submitUserReport } from "../../services/api";
 import type { ReportReason } from "../../types";
 
 type Props = NativeStackScreenProps<AppStackParamList, "ProfileDetail">;
@@ -103,9 +104,14 @@ export function ProfileDetailScreen({ navigation, route }: Props) {
     }
   }
 
-  function submitReport(reason: ReportReason) {
-    showToast(`Report sent: ${reason}. Our team will review it.`, "success");
-    navigation.goBack();
+  async function submitReport(reason: ReportReason, details: string) {
+    try {
+      await submitUserReport(profileId, reason, details);
+      showToast(`Report sent: ${reason}. Our team will review it.`, "success");
+      navigation.goBack();
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Could not send the report.", "error");
+    }
   }
 
   return (
