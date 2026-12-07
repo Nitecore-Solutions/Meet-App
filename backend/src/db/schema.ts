@@ -270,4 +270,12 @@ CREATE TABLE IF NOT EXISTS webhook_events (
 );
 ALTER TABLE webhook_events ADD COLUMN IF NOT EXISTS processed_at TIMESTAMPTZ;
 ALTER TABLE webhook_events ADD COLUMN IF NOT EXISTS last_error TEXT;
+
+-- Administratively suspended users. Checked by requireAuth at sign-in and
+-- on every authenticated request, so a block takes effect immediately.
+CREATE TABLE IF NOT EXISTS admin_blocks (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  reason TEXT,
+  created_at TIMESTAMPTZ NOT NULL
+);
 `;

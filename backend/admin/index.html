@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PagalPagal · Admin</title>
+  <link rel="icon" href="/admin/assets/favicon.png">
+  <link rel="stylesheet" href="/admin/styles.css">
+</head>
+<body>
+  <!-- LOGIN -->
+  <div id="loginScreen" class="login-screen">
+    <div class="login-card">
+      <div class="brand">
+        <img src="/admin/assets/logo.png" alt="PagalPagal">
+        <div>
+          <h1>PagalPagal</h1>
+          <p>Admin dashboard</p>
+        </div>
+      </div>
+      <form id="loginForm" class="form">
+        <label>Email address
+          <input type="email" id="loginEmail" autocomplete="username" required placeholder="admin@example.com">
+        </label>
+        <label>Password
+          <input type="password" id="loginPassword" autocomplete="current-password" required placeholder="••••••••">
+        </label>
+        <div id="loginError" class="error" hidden></div>
+        <button type="submit" class="btn primary full">Sign in</button>
+      </form>
+      <p class="fineprint">Restricted area · Authorised administrators only</p>
+    </div>
+  </div>
+
+  <!-- APP -->
+  <div id="appScreen" class="app" hidden>
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <img src="/admin/assets/logo.png" alt="">
+        <div><strong>PagalPagal</strong><span>Admin console</span></div>
+      </div>
+      <nav class="nav">
+        <button class="nav-item active" data-tab="overview"><span class="icon">◈</span> Overview</button>
+        <button class="nav-item" data-tab="users"><span class="icon">♙</span> User management</button>
+        <button class="nav-item" data-tab="chats"><span class="icon">✉</span> Chat history</button>
+      </nav>
+      <div class="sidebar-foot">
+        <div class="admin-chip"><span class="avatar" id="adminAvatar">A</span><div><strong id="adminName">Admin</strong><span id="adminEmail"></span></div></div>
+        <button id="logoutBtn" class="btn ghost full">Sign out</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div><h2 id="pageTitle">Overview</h2><p id="pageSubtitle">A quick look at your community</p></div>
+        <div class="topbar-actions"><span class="live-dot"></span><span>Live · <span id="clock"></span></span></div>
+      </header>
+
+      <!-- OVERVIEW -->
+      <section id="tab-overview" class="tab-panel">
+        <div class="stats" id="stats"></div>
+        <div class="panel">
+          <div class="panel-head"><h3>Recent users</h3><button class="btn link" data-goto="users">View all →</button></div>
+          <div id="recentUsers" class="rows"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h3>Latest conversations</h3><button class="btn link" data-goto="chats">View all →</button></div>
+          <div id="recentChats" class="rows"></div>
+        </div>
+      </section>
+
+      <!-- USERS -->
+      <section id="tab-users" class="tab-panel" hidden>
+        <div class="toolbar">
+          <input id="userSearch" class="search" placeholder="Search by name or email…">
+          <select id="userStatus" class="select"><option value="all">All users</option><option value="active">Active</option><option value="blocked">Blocked</option></select>
+          <button id="refreshUsers" class="btn soft">Refresh</button>
+        </div>
+        <div class="panel"><div id="usersTable" class="table"></div></div>
+      </section>
+
+      <!-- CHATS -->
+      <section id="tab-chats" class="tab-panel" hidden>
+        <div class="chat-layout">
+          <div class="panel chat-list-panel">
+            <div class="panel-head"><h3>Conversations</h3><span id="chatCount" class="pill"></span></div>
+            <input id="chatSearch" class="search" placeholder="Search participant…">
+            <div id="chatList" class="chat-list"></div>
+          </div>
+          <div class="panel chat-thread-panel">
+            <div id="chatThreadHead" class="panel-head"><h3>Select a conversation</h3></div>
+            <div id="chatThread" class="thread"><div class="empty">Choose a conversation on the left to read its history.</div></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL -->
+  <div id="modal" class="modal" hidden>
+    <div class="modal-card">
+      <h3 id="modalTitle">Are you sure?</h3>
+      <p id="modalText"></p>
+      <div class="modal-actions"><button id="modalCancel" class="btn soft">Cancel</button><button id="modalConfirm" class="btn danger">Confirm</button></div>
+    </div>
+  </div>
+  <div id="toast" class="toast" hidden></div>
+  <script src="/admin/app.js"></script>
+</body>
+</html>

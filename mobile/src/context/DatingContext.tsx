@@ -10,7 +10,7 @@ import React, {
 } from "react";
 
 import { useAuth } from "./AuthContext";
-import { apiConfigured, apiFetch, getAccessToken } from "../services/api";
+import { apiConfigured, apiFetch, getAccessToken, refreshAccessToken } from "../services/api";
 import {
   mapBackendConversation,
   mapBackendMessage,
@@ -69,7 +69,11 @@ type DatingContextValue = {
   restartDeck: () => Promise<void>;
   ensureChat: (profileId: string) => Promise<string>;
   loadMessages: (matchId: string) => Promise<void>;
-  sendMessage: (profileId: string, text: string) => Promise<void>;
+  sendMessage: (
+    profileId: string,
+    text: string,
+    attachment?: { type: "image" | "video"; mediaId: string }
+  ) => Promise<void>;
   markChatRead: (profileId: string) => Promise<void>;
   unmatch: (profileId: string) => Promise<void>;
   setPreferences: (prefs: MatchPreferences) => Promise<void>;
@@ -205,10 +209,14 @@ export function DatingProvider({ children }: { children: React.ReactNode }) {
   }, [apiConfigured, ready, signedIn, refresh]);
 
   useEffect(() => {
-    if (!apiConfigured) return;
+    // Open the socket only once a session exists, and reconnect if it drops
+    // (access tokens expire after an hour and the server closes stale sockets).
+    if (!apiConfigured || !signedIn) return;
     let socket: WebSocket | null = null;
     let closed = false;
-    (async () => {
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const connect = async () => {
       const token = await getAccessToken();
       if (!token || closed) return;
       const url = (process.env.EXPO_PUBLIC_API_BASE_URL ?? "").replace(/^http/, "ws");
@@ -223,6 +231,14 @@ export function DatingProvider({ children }: { children: React.ReactNode }) {
               text?: string | null;
               senderId: string;
               mine?: boolean;
+              type?: "text" | "image" | "video";
+              media?: {
+                id: string;
+                url: string;
+                kind: "image" | "video";
+                mimeType?: string;
+                expiresAt?: string | null;
+              } | null;
               createdAt: string;
             };
           };
@@ -250,12 +266,24 @@ export function DatingProvider({ children }: { children: React.ReactNode }) {
           // Ignore malformed events.
         }
       };
-    })();
+      socket.onclose = () => {
+        if (closed) return;
+        reconnectTimer = setTimeout(async () => {
+          if (closed) return;
+          // Refresh first: the socket may have been rejected for an expired token.
+          await refreshAccessToken();
+          void connect();
+        }, 2000);
+      };
+    };
+
+    void connect();
     return () => {
       closed = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
       socket?.close();
     };
-  }, [refresh]);
+  }, [refresh, signedIn]);
 
   const getProfile = useCallback(
     (id: string) => profiles.find((profile) => profile.id === id),
@@ -443,9 +471,13 @@ export function DatingProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const sendMessage = useCallback(
-    async (profileId: string, text: string) => {
+    async (
+      profileId: string,
+      text: string,
+      attachment?: { type: "image" | "video"; mediaId: string }
+    ) => {
       const value = text.trim();
-      if (!value) return;
+      if (!value && !attachment) return;
       const chat = chats.find((item) => item.profileId === profileId);
       if (!apiConfigured || !chat) {
         const message: ChatMessage = {
@@ -453,6 +485,7 @@ export function DatingProvider({ children }: { children: React.ReactNode }) {
           text: value,
           sender: "me",
           at: new Date().toISOString(),
+          type: attachment?.type ?? "text",
         };
         setChats((current) =>
           current.map((item) =>
@@ -465,19 +498,16 @@ export function DatingProvider({ children }: { children: React.ReactNode }) {
       }
       try {
         const token = await getAccessToken();
-        const result = await apiFetch<{
-          message: {
-            id: string;
-            text?: string | null;
-            senderId: string;
-            mine?: boolean;
-            createdAt: string;
-          };
-        }>(`/api/chats/${chat.id}/messages`, {
-          method: "POST",
-          token: token ?? undefined,
-          body: { type: "text", text: value },
-        });
+        const result = await apiFetch<{ message: BackendMessage }>(
+          `/api/chats/${chat.id}/messages`,
+          {
+            method: "POST",
+            token: token ?? undefined,
+            body: attachment
+              ? { type: attachment.type, text: value || undefined, mediaId: attachment.mediaId }
+              : { type: "text", text: value },
+          }
+        );
         const message = mapBackendMessage(result.message, "");
         setChats((current) =>
           current.map((item) =>

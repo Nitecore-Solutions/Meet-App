@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -14,6 +17,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import {
   Ban,
   Flag,
+  ImagePlus,
   Link2Off,
   MoreVertical,
   Send,
@@ -32,6 +36,7 @@ import { colors, radii, spacing } from "../../constants/theme";
 import { useDating } from "../../context/DatingContext";
 import { useToast } from "../../context/ToastContext";
 import type { AppStackParamList } from "../../navigation/types";
+import { pickFromGallery, uploadPickedAsset } from "../../services/media";
 import type { ReportReason } from "../../types";
 import { formatChatTime } from "../../utils/format";
 
@@ -61,6 +66,7 @@ export function ChatScreen({ navigation, route }: Props) {
   const [blockOpen, setBlockOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [abusiveOpen, setAbusiveOpen] = useState(false);
+  const [sendingMedia, setSendingMedia] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const messages = chats.find((chat) => chat.profileId === profileId)?.messages ?? [];
 
@@ -96,6 +102,25 @@ export function ChatScreen({ navigation, route }: Props) {
     if (!value.trim()) return;
     sendMessage(profileId, value);
     setDraft("");
+  }
+
+  async function attachMedia() {
+    if (sendingMedia) return;
+    try {
+      const assets = await pickFromGallery({ videos: true });
+      if (assets.length === 0) return;
+      setSendingMedia(true);
+      const asset = assets[0];
+      const type =
+        asset.type === "video" || asset.mimeType?.startsWith("video/") ? "video" : "image";
+      const media = await uploadPickedAsset(asset, "chat");
+      await sendMessage(profileId, "", { type, mediaId: media.id });
+      showToast(type === "video" ? "Video sent." : "Photo sent.", "success");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Could not send that file.", "error");
+    } finally {
+      setSendingMedia(false);
+    }
   }
 
   function submitReport(reason: ReportReason) {
@@ -223,17 +248,43 @@ export function ChatScreen({ navigation, route }: Props) {
                     <View
                       style={[
                         styles.bubble,
+                        message.media ? styles.mediaBubble : null,
                         mine ? styles.bubbleMine : styles.bubbleTheirs,
                       ]}
                     >
-                      <Text
-                        style={[
-                          styles.messageText,
-                          mine ? styles.messageTextMine : styles.messageTextTheirs,
-                        ]}
-                      >
-                        {message.text}
-                      </Text>
+                      {message.media ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            message.media.kind === "video" ? "Open video" : "Open photo"
+                          }
+                          onPress={() => void Linking.openURL(message.media?.url ?? "")}
+                        >
+                          {message.media.kind === "image" ? (
+                            <Image
+                              source={{ uri: message.media.url }}
+                              style={styles.messageImage}
+                              resizeMode="cover"
+                            />
+                          ) : (
+                            <View style={styles.videoCard}>
+                              <Text style={styles.videoPlay}>▶</Text>
+                              <Text style={styles.videoLabel}>Video · tap to play</Text>
+                            </View>
+                          )}
+                          <Text style={styles.mediaNote}>Available for 8 hours</Text>
+                        </Pressable>
+                      ) : null}
+                      {message.text ? (
+                        <Text
+                          style={[
+                            styles.messageText,
+                            mine ? styles.messageTextMine : styles.messageTextTheirs,
+                          ]}
+                        >
+                          {message.text}
+                        </Text>
+                      ) : null}
                     </View>
                     <Text style={styles.messageTime}>
                       {formatChatTime(message.at)}
@@ -247,6 +298,20 @@ export function ChatScreen({ navigation, route }: Props) {
 
         <View style={styles.inputBar}>
           <View style={styles.inputWrap}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Send a photo or video"
+              disabled={sendingMedia}
+              onPress={attachMedia}
+              hitSlop={8}
+              style={styles.attachButton}
+            >
+              {sendingMedia ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <ImagePlus size={21} color={colors.primary} strokeWidth={2} />
+              )}
+            </Pressable>
             <TextInput
               value={draft}
               onChangeText={setDraft}
@@ -521,6 +586,41 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     borderBottomLeftRadius: 5,
   },
+  mediaBubble: {
+    paddingHorizontal: 6,
+    paddingVertical: 6,
+    overflow: "hidden",
+  },
+  messageImage: {
+    width: 220,
+    height: 180,
+    borderRadius: 14,
+    backgroundColor: colors.lineSoft,
+  },
+  videoCard: {
+    width: 220,
+    height: 120,
+    borderRadius: 14,
+    backgroundColor: colors.lineSoft,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  videoPlay: {
+    fontSize: 30,
+    color: colors.primary,
+  },
+  videoLabel: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.ink,
+  },
+  mediaNote: {
+    fontSize: 9,
+    color: colors.faint,
+    textAlign: "center",
+    paddingTop: 5,
+  },
   messageText: {
     fontSize: 14,
     lineHeight: 20,
@@ -544,6 +644,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.lineSoft,
+  },
+  attachButton: {
+    width: 34,
+    height: 34,
+    alignItems: "center",
+    justifyContent: "center",
   },
   inputWrap: {
     flexDirection: "row",

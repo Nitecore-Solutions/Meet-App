@@ -80,20 +80,41 @@ export function mapBackendProfile(p: BackendProfile, index = 0): Profile {
   };
 }
 
+export type BackendMedia = {
+  id: string;
+  url: string;
+  kind: "image" | "video";
+  mimeType?: string;
+  expiresAt?: string | null;
+};
+
 export type BackendMessage = {
   id: string;
   text?: string | null;
   senderId: string;
   mine?: boolean;
+  type?: "text" | "image" | "video";
+  media?: BackendMedia | null;
   createdAt: string;
 };
 
 export function mapBackendMessage(message: BackendMessage, viewerId: string): ChatMessage {
+  const media = message.media
+    ? {
+        id: message.media.id,
+        url: message.media.url,
+        kind: message.media.kind,
+        mimeType: message.media.mimeType,
+        expiresAt: message.media.expiresAt,
+      }
+    : undefined;
   return {
     id: message.id,
     text: message.text ?? "",
     sender: message.mine ?? message.senderId === viewerId ? "me" : "them",
     at: message.createdAt,
+    type: message.type ?? (media ? media.kind : "text"),
+    media,
   };
 }
 

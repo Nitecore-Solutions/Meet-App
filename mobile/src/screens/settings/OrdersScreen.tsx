@@ -26,71 +26,12 @@ import { Pill, SectionLabel } from "../../components/Section";
 import { colors, radii, spacing } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
+import { useOrders, type Order, type OrderStatus } from "../../hooks/useOrders";
 import type { AppStackParamList } from "../../navigation/types";
+import { downloadReceipt as saveReceipt } from "../../services/receipts";
 import { formatRupees } from "../../utils/format";
 
 type Props = NativeStackScreenProps<AppStackParamList, "Orders">;
-
-type OrderStatus = "Active" | "Completed" | "Expired" | "Refunded";
-type OrderCategory = "plus" | "boost";
-type Order = {
-  id: string;
-  name: string;
-  detail: string;
-  amount: number;
-  date: string;
-  status: OrderStatus;
-  category: OrderCategory;
-  method: string;
-  txn: string;
-};
-
-const BASE_ORDERS: Order[] = [
-  {
-    id: "PP-24118",
-    name: "PagalPagal Plus",
-    detail: "1 Month plan · 22 Sep – 22 Oct 2026",
-    amount: 399,
-    date: "22 Oct 2026",
-    status: "Expired",
-    category: "plus",
-    method: "UPI",
-    txn: "TXN77420918",
-  },
-  {
-    id: "PP-24092",
-    name: "Profile Boost",
-    detail: "30 minutes of priority placement",
-    amount: 99,
-    date: "3 Sep 2026",
-    status: "Completed",
-    category: "boost",
-    method: "UPI",
-    txn: "TXN77319044",
-  },
-  {
-    id: "PP-24071",
-    name: "PagalPagal Plus",
-    detail: "6 Months plan · 12 Feb – 12 Aug 2026",
-    amount: 1499,
-    date: "12 Aug 2026",
-    status: "Completed",
-    category: "plus",
-    method: "Card · **** 4821",
-    txn: "TXN76918220",
-  },
-  {
-    id: "PP-24045",
-    name: "Super Like Pack",
-    detail: "5 Super Likes",
-    amount: 149,
-    date: "30 Jun 2026",
-    status: "Completed",
-    category: "boost",
-    method: "Card · **** 4821",
-    txn: "TXN76183005",
-  },
-];
 
 type Filter = "all" | "plus" | "boost";
 
@@ -101,23 +42,7 @@ export function OrdersScreen({ navigation }: Props) {
   const [filter, setFilter] = useState<Filter>("all");
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  const orders = useMemo<Order[]>(() => {
-    if (!isPlus) return BASE_ORDERS;
-    return [
-      {
-        id: "PP-261118",
-        name: "PagalPagal Plus",
-        detail: "1 Month plan · 18 Nov – 18 Dec 2026",
-        amount: 399,
-        date: "18 Nov 2026",
-        status: "Active",
-        category: "plus",
-        method: "UPI",
-        txn: "TXN88201463",
-      },
-      ...BASE_ORDERS,
-    ];
-  }, [isPlus]);
+  const { orders, loading } = useOrders();
 
   const visibleOrders = useMemo(
     () =>
@@ -135,8 +60,13 @@ export function OrdersScreen({ navigation }: Props) {
     navigation.navigate("Premium", { source: "orders" });
   }
 
-  function downloadReceipt(order: Order) {
-    showToast(`Receipt ${order.id} saved to Downloads (demo).`, "success");
+  async function downloadReceipt(order: Order) {
+    try {
+      await saveReceipt(order);
+      showToast(`Receipt ${order.id} is ready to save.`, "success");
+    } catch {
+      showToast("Could not save the receipt. Please try again.", "error");
+    }
   }
 
   return (
@@ -208,7 +138,8 @@ export function OrdersScreen({ navigation }: Props) {
         <View style={styles.demoNote}>
           <Sparkles size={15} color={colors.secondary} strokeWidth={2.2} />
           <Text style={styles.demoText}>
-            Your Plus purchases and receipts appear here.
+            Orders are synced from your account. Real payments are being
+            connected soon.
           </Text>
         </View>
 
@@ -424,7 +355,9 @@ export function OrdersScreen({ navigation }: Props) {
             <ReceiptText size={24} color={colors.faint} strokeWidth={1.8} />
             <Text style={styles.emptyTitle}>No orders here yet</Text>
             <Text style={styles.emptyText}>
-              Purchases in this category will appear here.
+              {loading
+                ? "Loading your orders..."
+                : "No purchases yet. Your real orders and receipts will appear here."}
             </Text>
           </View>
         ) : null}

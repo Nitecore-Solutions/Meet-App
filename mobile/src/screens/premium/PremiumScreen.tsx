@@ -35,6 +35,7 @@ import { colors, radii, shadow, spacing } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { avatarPlaceholder } from "../../data/images";
+import { apiFetch } from "../../services/api";
 import type { AppStackParamList } from "../../navigation/types";
 import type { PremiumPlan } from "../../types";
 import { formatRupees } from "../../utils/format";
@@ -89,7 +90,7 @@ const BENEFITS = [
 ];
 
 export function PremiumScreen({ navigation, route }: Props) {
-  const { user, updateUser } = useAuth();
+  const { user, reloadProfile } = useAuth();
   const { showToast } = useToast();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -144,15 +145,30 @@ export function PremiumScreen({ navigation, route }: Props) {
     });
   }
 
-  function completePurchase() {
+  async function completePurchase() {
     setPaying(true);
-    paymentTimer.current = setTimeout(() => {
-      updateUser({ isPlus: true });
-      setPaying(false);
-      setPayOpen(false);
+    try {
+      const checkout = await apiFetch<{ checkoutId: string; mock: boolean }>(
+        "/api/billing/checkout",
+        { method: "POST", body: { planId: selectedPlan.id } }
+      );
+      if (!checkout.mock) {
+        showToast("Online payments are being connected soon.", "info");
+        return;
+      }
+      await apiFetch("/api/billing/mock/complete", {
+        method: "POST",
+        body: { checkoutId: checkout.checkoutId },
+      });
+      await reloadProfile();
       setMembershipEnd(membershipEndDate(selectedPlan));
+      setPayOpen(false);
       setSuccess(true);
-    }, 1250);
+    } catch {
+      showToast("Could not complete the purchase. Please try again.", "error");
+    } finally {
+      setPaying(false);
+    }
   }
 
   if (success) {

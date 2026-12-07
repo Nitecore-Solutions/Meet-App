@@ -42,6 +42,7 @@ import { colors, radii, spacing } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
 import { useDating } from "../../context/DatingContext";
 import { useToast } from "../../context/ToastContext";
+import { useOrders } from "../../hooks/useOrders";
 import type { AppStackParamList } from "../../navigation/types";
 import { formatRupees } from "../../utils/format";
 
@@ -53,6 +54,9 @@ export function SettingsScreen({ navigation }: Props) {
   const {
     distanceUnit,
     setDistanceUnit,
+    likedIds,
+    skippedIds,
+    blockedIds,
     likedProfiles,
     skippedProfiles,
     blockedProfiles,
@@ -132,7 +136,7 @@ export function SettingsScreen({ navigation }: Props) {
             <CardGroup>
               <MenuRow
                 title="Liked Profiles"
-                value={`${likedProfiles.length} profiles`}
+                value={`${likedIds.length} profiles`}
                 icon={<Heart size={19} color={colors.accent} strokeWidth={2} />}
                 onPress={() =>
                   navigation.navigate("ProfileList", { mode: "liked" })
@@ -140,7 +144,7 @@ export function SettingsScreen({ navigation }: Props) {
               />
               <MenuRow
                 title="Skipped Profiles"
-                value={`${skippedProfiles.length} profiles`}
+                value={`${skippedIds.length} profiles`}
                 icon={<Eye size={19} color={colors.muted} strokeWidth={2} />}
                 onPress={() =>
                   navigation.navigate("ProfileList", { mode: "skipped" })
@@ -148,7 +152,7 @@ export function SettingsScreen({ navigation }: Props) {
               />
               <MenuRow
                 title="Blocked Users"
-                value={`${blockedProfiles.length} profiles`}
+                value={`${blockedIds.length} profiles`}
                 icon={<ShieldCheck size={19} color={colors.danger} strokeWidth={2} />}
                 onPress={() =>
                   navigation.navigate("ProfileList", { mode: "blocked" })
@@ -328,24 +332,7 @@ function OrdersTab({
   onHelp: () => void;
   onEmail: () => void;
 }) {
-  const orders = [
-    {
-      id: "PP-24118",
-      name: "PagalPagal Plus",
-      detail: "1 Month plan",
-      amount: 399,
-      date: "22 Oct 2026",
-      status: "Expired",
-    },
-    {
-      id: "PP-24092",
-      name: "Profile Boost",
-      detail: "30 minutes of priority placement",
-      amount: 99,
-      date: "3 Sep 2026",
-      status: "Completed",
-    },
-  ];
+  const { orders } = useOrders();
 
   return (
     <>
@@ -418,6 +405,9 @@ function OrdersTab({
           </View>
         ))}
       </View>
+      {orders.length === 0 ? (
+        <Text style={styles.ordersNote}>No purchases yet.</Text>
+      ) : null}
 
       <Pressable
         accessibilityRole="button"
@@ -446,7 +436,7 @@ function OrdersTab({
         />
       </CardGroup>
       <Text style={styles.ordersNote}>
-        Your Plus purchases are processed securely through our payment provider.
+        Receipts are generated from your account. Payments are being connected soon.
       </Text>
     </>
   );

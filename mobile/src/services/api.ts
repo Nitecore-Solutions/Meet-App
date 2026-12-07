@@ -28,7 +28,8 @@ export class ApiError extends Error {
 
 export async function apiFetch<T>(
   path: string,
-  options: { method?: string; body?: unknown; token?: string } = {}
+  options: { method?: string; body?: unknown; token?: string } = {},
+  canRetry = true
 ): Promise<T> {
   if (!apiConfigured) throw new ApiError("API_NOT_CONFIGURED", "Backend URL is not configured.", 0);
   const headers: Record<string, string> = {};
@@ -77,10 +78,12 @@ export async function apiFetch<T>(
   const payload = (await response.json().catch(() => ({}))) as {
     error?: { code?: string; message?: string };
   };
-  if (response.status === 401 && !path.startsWith("/api/auth/")) {
+  if (response.status === 401 && canRetry && !path.startsWith("/api/auth/")) {
     const refreshed = await refreshSession();
     if (refreshed) {
-      return apiFetch<T>(path, options);
+      // Drop the explicit token so the retry uses the freshly stored access token.
+      // Retry at most once to avoid a loop when the server keeps rejecting us.
+      return apiFetch<T>(path, { ...options, token: undefined }, false);
     }
   }
   if (!response.ok) {
@@ -125,6 +128,13 @@ async function refreshSession(): Promise<boolean> {
     });
   }
   return refreshInFlight;
+}
+
+/** Rotate the session and return the new access token (used by the realtime socket). */
+export async function refreshAccessToken(): Promise<string | null> {
+  const refreshed = await refreshSession();
+  if (!refreshed) return null;
+  return getAccessToken();
 }
 
 export async function saveTokens(tokens: SessionTokens) {

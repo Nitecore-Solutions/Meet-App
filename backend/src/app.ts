@@ -1,3 +1,4 @@
+import path from "node:path";
 import express, { type ErrorRequestHandler } from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -7,6 +8,7 @@ import { database, queryOne } from "./db";
 import { storage } from "./services/storage";
 import { AppError } from "./utils/errors";
 import { logger } from "./utils/logger";
+import { adminRouter } from "./routes/admin";
 import { authRouter } from "./routes/auth";
 import { billingRouter, razorpayWebhookHandler } from "./routes/billing";
 import { chatRouter } from "./routes/chat";
@@ -57,6 +59,10 @@ export function createApp() {
   app.get("/api/dev/storage/download", devStorageDownload);
 
   app.use(express.json({ limit: "2mb" }));
+
+  // Admin console: static UI served from the same origin so Bearer auth works
+  // without CORS credentials. Built files live in backend/admin.
+  app.use("/admin", express.static(path.resolve(__dirname, "..", "admin")));
 
   app.get("/", (_req, res) => {
     res.json({
@@ -133,6 +139,7 @@ document.getElementById('f').addEventListener('submit', async function(e){
   app.use("/api/media", mediaRouter);
   app.use("/api/chats", chatRouter);
   app.use("/api/billing", billingRouter);
+  app.use("/api/admin", adminRouter);
 
   app.use((_req, res) => {
     res.status(404).json({

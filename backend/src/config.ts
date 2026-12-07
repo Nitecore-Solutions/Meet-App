@@ -58,6 +58,13 @@ const razorpayKeySecret = process.env.RAZORPAY_KEY_SECRET ?? "";
 const razorpayConfigured = Boolean(razorpayKeyId && razorpayKeySecret);
 const paymentsMock = readBool("PAYMENTS_MOCK", !razorpayConfigured);
 
+const adminUsername = process.env.ADMIN_USERNAME ?? "admin";
+const adminPasswordHash = process.env.ADMIN_PASSWORD_HASH ?? "";
+const adminName = process.env.ADMIN_NAME ?? "Administrator";
+if (isProduction && !adminPasswordHash) {
+  throw new Error("ADMIN_PASSWORD_HASH is required in production");
+}
+
 if (isProduction) {
   if (jwtSecret.length < 32 || jwtSecret.startsWith("pagalpagal-development")) {
     throw new Error("Set a strong JWT_SECRET (32+ characters) in production");
@@ -98,6 +105,11 @@ export const config = {
     audience: "pagalpagal-app",
     accessTokenTtl: process.env.ACCESS_TOKEN_TTL ?? "1h",
     refreshTokenTtlDays: readNumber("REFRESH_TOKEN_TTL_DAYS", 30),
+  },
+  admin: {
+    username: adminUsername,
+    passwordHash: adminPasswordHash,
+    name: adminName,
   },
   google: {
     clientId: process.env.GOOGLE_CLIENT_ID ?? "",

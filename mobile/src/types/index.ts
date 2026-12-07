@@ -80,6 +80,14 @@ export type ChatMessage = {
   text: string;
   sender: "me" | "them";
   at: string;
+  type?: "text" | "image" | "video";
+  media?: {
+    id: string;
+    url: string;
+    kind: "image" | "video";
+    mimeType?: string;
+    expiresAt?: string | null;
+  };
 };
 
 export type Chat = {

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { ActivityIndicator } from "react-native";
 import {
   Image,
   Pressable,
@@ -16,24 +17,68 @@ import { colors, radii, shadow, spacing } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { defaultMyProfile } from "../../data/profiles";
+import { pickFromGallery, uploadPickedAsset } from "../../services/media";
 import type { AppStackParamList } from "../../navigation/types";
 
 type Props = NativeStackScreenProps<AppStackParamList, "Photos">;
 
 export function PhotosScreen({ navigation }: Props) {
-  const { user, updateUser } = useAuth();
+  const {
+    user,
+    updateUser,
+    apiEnabled,
+    profilePhotos,
+    addProfilePhotos,
+    removeProfilePhoto,
+    setProfileAvatar,
+  } = useAuth();
   const { showToast } = useToast();
+  const [uploading, setUploading] = useState(false);
   const profile = user ?? defaultMyProfile;
   const photos = profile.photos;
 
-  function notifyUploadUnavailable() {
-    showToast("Photo uploads will be available once gallery access is connected.", "info");
-  }
-
   const slots = useMemo(() => Array.from({ length: 6 }), []);
 
-  function setMain(index: number) {
+  async function addPhotos() {
+    if (uploading) return;
+    if (photos.length >= 6) {
+      showToast("You can add up to 6 photos.", "info");
+      return;
+    }
+    try {
+      const assets = await pickFromGallery({ multiple: true, limit: 6 - photos.length });
+      if (assets.length === 0) return;
+      setUploading(true);
+      const mediaIds: string[] = [];
+      for (const asset of assets) {
+        const media = await uploadPickedAsset(asset, "gallery");
+        mediaIds.push(media.id);
+      }
+      if (apiEnabled && mediaIds.length) {
+        await addProfilePhotos(mediaIds);
+        showToast(`${mediaIds.length} photo${mediaIds.length > 1 ? "s" : ""} saved to your profile.`, "success");
+      } else {
+        const next = [...photos, ...assets.map((asset) => ({ uri: asset.uri }))];
+        updateUser({ photos: next, photo: next[0] });
+      }
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Could not add photos.", "error");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function setMain(index: number) {
     if (index === 0) return;
+    if (apiEnabled && profilePhotos[index]?.mediaId) {
+      try {
+        await setProfileAvatar(profilePhotos[index].mediaId);
+        showToast("Main profile photo updated.", "success");
+      } catch {
+        showToast("Could not update your main photo.", "error");
+      }
+      return;
+    }
     const next = [...photos];
     const [picked] = next.splice(index, 1);
     next.unshift(picked);
@@ -41,9 +86,18 @@ export function PhotosScreen({ navigation }: Props) {
     showToast("Main profile photo updated.", "success");
   }
 
-  function removePhoto(index: number) {
+  async function removePhoto(index: number) {
     if (photos.length <= 1) {
       showToast("You need at least one profile photo.", "error");
+      return;
+    }
+    if (apiEnabled && profilePhotos[index]?.photoId) {
+      try {
+        await removeProfilePhoto(profilePhotos[index].photoId);
+        showToast("Photo removed.", "info");
+      } catch {
+        showToast("Could not remove that photo.", "error");
+      }
       return;
     }
     const next = photos.filter((_, itemIndex) => itemIndex !== index);
@@ -117,7 +171,7 @@ export function PhotosScreen({ navigation }: Props) {
                 key={`empty-${index}`}
                 accessibilityRole="button"
                 accessibilityLabel="Add a photo"
-                onPress={notifyUploadUnavailable}
+                onPress={addPhotos}
                 style={({ pressed }) => [
                   styles.cell,
                   styles.emptyCell,
@@ -148,19 +202,26 @@ export function PhotosScreen({ navigation }: Props) {
 
         <Pressable
           accessibilityRole="button"
-          onPress={notifyUploadUnavailable}
+          disabled={uploading}
+          onPress={addPhotos}
           style={({ pressed }) => [
             styles.addButton,
-            { opacity: pressed ? 0.8 : 1 },
+            { opacity: uploading || pressed ? 0.7 : 1 },
           ]}
         >
-          <ImagePlus size={19} color={colors.white} strokeWidth={2.2} />
-          <Text style={styles.addButtonText}>ADD MORE PHOTOS</Text>
+          {uploading ? (
+            <ActivityIndicator size="small" color={colors.white} />
+          ) : (
+            <ImagePlus size={19} color={colors.white} strokeWidth={2.2} />
+          )}
+          <Text style={styles.addButtonText}>
+            {uploading ? "UPLOADING..." : "ADD MORE PHOTOS"}
+          </Text>
         </Pressable>
 
         <Text style={styles.note}>
-          Add clear photos from your gallery so people can recognise you. Your
-          best photo appears first in discovery.
+          Photos are saved securely on our servers and stay on your profile
+          until you remove them. Your main photo appears first in discovery.
         </Text>
       </ScrollView>
 

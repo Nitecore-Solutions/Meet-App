@@ -80,7 +80,7 @@ DATABASE_URL=postgresql://pagalpagal:<password>@127.0.0.1:5432/pagalpagal
 DATABASE_SSL=false
 EMAIL_PROVIDER=brevo
 EMAIL_DEV_MODE=false
-BREVO_FROM_EMAIL=kpintu882@gmail.com
+BREVO_FROM_EMAIL=noreply@pagalpagal.com
 BREVO_FROM_NAME=PagalPagal
 BREVO_TEMPLATE_VERIFY_ID=
 BREVO_TEMPLATE_RESET_ID=
@@ -91,10 +91,22 @@ LOCAL_STORAGE_DIR=data/uploads
 ```
 `BREVO_API_KEY` is set on the server (value intentionally omitted here; new key provided
 2026-12-02). The new Brevo account has **no templates**, so both template IDs are empty
-and the backend uses its inline HTML (OTP code / reset link). The only verified sender
-is `kpintu882@gmail.com`; a live delivery test returned Brevo `201` (messageId). To use a
-branded sender like `noreply@pagalpagal.com`, add and verify that sender/domain in Brevo
-first.
+and the backend uses its inline HTML (OTP code / reset link).
+
+**Email deliverability (fixed 2026-12-03):** Brevo returns `201` when it *accepts* a
+send, but that is not proof of delivery — check `GET /v3/smtp/statistics/events`.
+Two problems were fixed: (1) `kpintu882@gmail.com` was not a validated sender (Brevo
+rejected all mail with "sender you used ... is not valid"); Brevo sender validation
+uses a **6-digit OTP**, not a link — `POST /v3/senders`, then
+`PUT /v3/senders/{id}/validate` with `{"otp": <code>}`. (2) Even after validation,
+mail sent from a `gmail.com` From address via Brevo landed in Gmail Spam because
+SPF/DMARC did not align. `pagalpagal.com` is now added and authenticated in Brevo
+(`PUT /v3/senders/domains/pagalpagal.com/authenticate`) using Cloudflare TXT
+`brevo-code:7afd3e2359089092ded865525e69b1fa` plus the existing `brevo1/brevo2._domainkey`
+CNAMEs and `_dmarc` TXT. `BREVO_FROM_EMAIL` is now `noreply@pagalpagal.com` (sender id 4,
+`active: true`, DKIM/SPF OK). Live OTP and reset emails both show `delivered` from that
+address. If this regresses: check `GET /v3/senders` for `active: true`,
+`GET /v3/senders/domains` for `authenticated: true`, and the event log for `error`.
 
 TLS: nginx uses a **Cloudflare Origin CA ECC certificate** at
 `/etc/ssl/cloudflare/pagalpagal.com.pem` / `.key` (SANs `pagalpagal.com`,
@@ -319,3 +331,63 @@ rotation, WebSocket `message:new` to both participants.
   `PhotosScreen` are gone; only a neutral `avatar-placeholder.png` remains. The local
   PGlite dev database (`backend/data`) was deleted. The live DB still holds only
   `chandansaricreative@gmail.com`.
+
+---
+
+## 9. Mobile↔backend integration verification (2026-12-03)
+
+- Every endpoint the mobile app calls exists on the deployed backend with a compatible
+  request/response shape. A live replay of the mobile client's exact calls against
+  `https://api.pagalpagal.com` passed all checks: OTP signup, `/api/auth/session`,
+  profile PATCH, discover/likes/user, WS `match:new` + `message:new` (per-recipient
+  `mine` flag), chat history/read/delete, media upload/download, mock billing, token
+  refresh, forgot-password and logout. `npm run typecheck` and
+  `npx expo export --platform web` also pass.
+- Two client bugs were fixed in this pass:
+  1. `apiFetch`'s 401 retry reused the caller's explicit (now stale) token and could
+     loop forever. It now retries once with the freshly stored access token.
+  2. The WebSocket effect opened only at mount (before sign-in on a fresh install) and
+     never reconnected after the 1-hour token expiry. It now opens once `signedIn`
+     is true and reconnects after rotation/close.
+- `PremiumScreen` checkout, `PhotosScreen` uploads and `OrdersScreen` are no longer
+  local-only (see §10). Still local-only: `VerificationScreen`, help/report forms,
+  Google button and boost. Note that simulated `isPlus`/`verified` patches are filtered
+  out by `AuthContext.updateUser`'s whitelist.
+- `/root/cleanup-test-data.sh` mentioned in §6 no longer exists on the VPS. For live
+  tests, delete `mobcheck-%@smoke.test` / `mediacheck-%@smoke.test` users via `psql`
+  (rows cascade) and remove their files from `backend/data/uploads`; restore
+  `backend/.env` and restart PM2.
+
+---
+
+## 10. Media, chat retention and orders (2026-12-03)
+
+- **Gallery uploads:** `PhotosScreen` requests gallery permission via
+  `expo-image-picker`, uploads picked images to `POST /api/media/uploads` + signed PUT
+  + `/complete`, then attaches them with `POST /api/users/me/photos`. Main-photo,
+  reorder and delete use `PUT /api/users/me/avatar`,
+  `PATCH /api/users/me/photos/order` and `DELETE /api/users/me/photos/:photoId`.
+  `AuthContext` now exposes `profilePhotos` and a `reloadProfile()` so ids survive
+  reloads. Images have `expires_at = NULL` — permanent on the server.
+- **Chat media:** `ChatScreen` has a gallery/attachment button; picked images/videos
+  are uploaded with `purpose: "chat"` and sent as `type: image|video` + `mediaId`.
+  `ChatMessage`, `mappers.ts` and the WS payload carry `media`, so media messages
+  render in chat history and in conversation previews. Videos are capped at 60 MB /
+  60 s; backend stores them with `expires_at = now + 8 hours` and the cleanup job
+  deletes the object and marks the row `deleted`.
+- **Orders:** all demo orders were removed. `useOrders()` reads real purchases from
+  `GET /api/billing/status` (`subscriptions[]`) and maps plan/amount/status/date from
+  `PREMIUM_PLANS`. `OrdersScreen` and the Settings "My Orders" tab use it. Receipts
+  are generated as HTML and downloaded (web) or sent to the share sheet (native) via
+  `expo-sharing` / `expo-file-system`. `PremiumScreen` now calls
+  `POST /api/billing/checkout` + `/api/billing/mock/complete` so mock purchases create
+  real server orders; swap in TezGateway later.
+- **Verification:** live test created two users, matched, sent text + chat video and
+  confirmed: gallery photo `expiresAt: null`, chat video `expiresAt ≈ now + 8h`,
+  both messages persisted in `GET /api/chats/:id/messages`, and after forcing expiry
+  `cleanupExpiredMedia()` marked the row `deleted` and removed the file from disk.
+  Test users and files were cleaned up; `.env` and PM2 were restored.
+- **Build note:** `expo-image-picker` and `expo-sharing` config plugins are in
+  `app.config.ts`; a native dev/production build is required for the gallery
+  permission prompt (Expo Go may work but a standalone build needs EAS rebuild).
+  `npm run typecheck` and `npx expo export --platform web` pass.

@@ -466,7 +466,9 @@ export async function getPublicProfile(userId: string, viewerId: string) {
        WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1)`,
       [viewerId, userId]
     );
-    if (blocked) throw notFound("USER_NOT_FOUND", "That profile could not be found.");
+    // If blocked, still return the profile but mark it as blocked via the hidden fields or
+    // we can add a blocked flag. For now, we'll return the profile but the frontend
+    // should handle the blocked state. Removing the throw so blocked profiles are viewable.
   }
   return serializePublicProfile(user, viewer);
 }

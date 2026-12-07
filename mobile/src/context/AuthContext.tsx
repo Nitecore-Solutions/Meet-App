@@ -18,6 +18,7 @@ import {
   saveTokens,
   type SessionTokens,
 } from "../services/api";
+import type { UserPhoto } from "../services/media";
 import type { MyProfile, SignUpDraft } from "../types";
 import { ageFromDate } from "../utils/format";
 
@@ -53,7 +54,8 @@ type BackendUser = {
   verified?: boolean;
   facebookVerified?: boolean;
   avatarUrl?: string | null;
-  photos?: { url?: string }[];
+  avatar?: { url?: string } | null;
+  photos?: UserPhoto[];
   joinedAt?: string | null;
   createdAt?: string | null;
 };
@@ -90,6 +92,13 @@ type AuthContextValue = {
   resendOtp: (email: string, purpose: OtpPurpose) => Promise<SimpleResponse>;
   forgotPassword: (email: string) => Promise<SimpleResponse>;
   updateUser: (patch: Partial<MyProfile>) => Promise<void>;
+  /** Server-backed profile gallery (ids needed for delete/reorder/avatar). */
+  profilePhotos: UserPhoto[];
+  reloadProfile: () => Promise<void>;
+  addProfilePhotos: (mediaIds: string[]) => Promise<void>;
+  removeProfilePhoto: (photoId: string) => Promise<void>;
+  reorderProfilePhotos: (mediaIds: string[]) => Promise<void>;
+  setProfileAvatar: (mediaId: string) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -146,7 +155,9 @@ function fromBackendUser(user: BackendUser): MyProfile {
     verified: Boolean(user.verified || user.emailVerified),
     facebookVerified: Boolean(user.facebookVerified),
     isPlus: Boolean(user.isPlus),
-    photo: user.avatarUrl ? { uri: user.avatarUrl } : photos[0] ?? defaultMyProfile.photo,
+    photo: user.avatarUrl || user.avatar?.url
+      ? { uri: user.avatar?.url ?? user.avatarUrl ?? "" }
+      : photos[0] ?? defaultMyProfile.photo,
     photos: photos.length ? photos : [],
     joined: (user.joinedAt ?? user.createdAt)
       ? new Date(user.joinedAt ?? user.createdAt ?? "").toLocaleDateString("en-IN", {
@@ -182,6 +193,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [signedIn, setSignedIn] = useState(false);
   const [accountCreated, setAccountCreated] = useState(false);
   const [user, setUser] = useState<MyProfile | null>(null);
+  const [profilePhotos, setProfilePhotos] = useState<UserPhoto[]>([]);
 
   const persistProfile = useCallback((next: MyProfile) => {
     setUser(next);
@@ -225,6 +237,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               token,
             });
             if (mounted) {
+              setProfilePhotos(result.user.photos ?? []);
               setUser(fromBackendUser(result.user));
               setSignedIn(true);
             }
@@ -451,6 +464,64 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [persistProfile, user]
   );
 
+  const reloadProfile = useCallback(async () => {
+    if (!apiConfigured) return;
+    const token = await getAccessToken();
+    if (!token) return;
+    try {
+      const result = await apiFetch<{ user: BackendUser }>("/api/users/me", { token });
+      setProfilePhotos(result.user.photos ?? []);
+      persistProfile(fromBackendUser(result.user));
+    } catch {
+      // Keep the cached profile when the API is temporarily unavailable.
+    }
+  }, [persistProfile]);
+
+  const addProfilePhotos = useCallback(
+    async (mediaIds: string[]) => {
+      if (!apiConfigured || mediaIds.length === 0) return;
+      await apiFetch("/api/users/me/photos", {
+        method: "POST",
+        body: { mediaIds },
+      });
+      await reloadProfile();
+    },
+    [reloadProfile]
+  );
+
+  const removeProfilePhoto = useCallback(
+    async (photoId: string) => {
+      if (!apiConfigured) return;
+      await apiFetch(`/api/users/me/photos/${encodeURIComponent(photoId)}`, { method: "DELETE" });
+      await reloadProfile();
+    },
+    [reloadProfile]
+  );
+
+  const reorderProfilePhotos = useCallback(
+    async (mediaIds: string[]) => {
+      if (!apiConfigured) return;
+      await apiFetch("/api/users/me/photos/order", {
+        method: "PATCH",
+        body: { mediaIds },
+      });
+      await reloadProfile();
+    },
+    [reloadProfile]
+  );
+
+  const setProfileAvatar = useCallback(
+    async (mediaId: string) => {
+      if (!apiConfigured) return;
+      await apiFetch("/api/users/me/avatar", {
+        method: "PUT",
+        body: { mediaId },
+      });
+      await reloadProfile();
+    },
+    [reloadProfile]
+  );
+
   const signOut = useCallback(async () => {
     try {
       const refreshToken = await AsyncStorage.getItem("@pagalpagal/refresh-token");
@@ -465,6 +536,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       await clearTokens().catch(() => {});
       setSignedIn(false);
+      setProfilePhotos([]);
       await AsyncStorage.removeItem(SESSION_KEY).catch(() => {});
     }
   }, []);
@@ -488,6 +560,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       resendOtp,
       forgotPassword,
       updateUser,
+      profilePhotos,
+      reloadProfile,
+      addProfilePhotos,
+      removeProfilePhoto,
+      reorderProfilePhotos,
+      setProfileAvatar,
       signOut,
     }),
     [
@@ -507,6 +585,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       resendOtp,
       forgotPassword,
       updateUser,
+      profilePhotos,
+      reloadProfile,
+      addProfilePhotos,
+      removeProfilePhoto,
+      reorderProfilePhotos,
+      setProfileAvatar,
       signOut,
     ]
   );

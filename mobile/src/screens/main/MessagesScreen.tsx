@@ -131,7 +131,14 @@ export function MessagesScreen() {
                       numberOfLines={1}
                     >
                       {last
-                        ? `${last.sender === "me" ? "You: " : ""}${last.text}`
+                        ? `${last.sender === "me" ? "You: " : ""}${
+                            last.text ||
+                            (last.media
+                              ? last.media.kind === "video"
+                                ? "Video"
+                                : "Photo"
+                              : "Message")
+                          }`
                         : "You matched! Say hi 👋"}
                     </Text>
                     {unread ? <View style={styles.unreadDot} /> : null}

@@ -230,6 +230,12 @@ export async function login(input: LoginInput) {
   if (!user || !(await verifyPassword(input.password, user.password_hash))) {
     throw unauthorized("INVALID_CREDENTIALS", "Incorrect email or password.");
   }
+  const blocked = await queryOne("SELECT 1 AS blocked FROM admin_blocks WHERE user_id = $1", [
+    user.id,
+  ]);
+  if (blocked) {
+    throw forbidden("ACCOUNT_BLOCKED", "This account has been suspended by an administrator.");
+  }
   if (!user.email_verified) {
     throw forbidden(
       "EMAIL_NOT_VERIFIED",
