@@ -15,7 +15,10 @@ async function api(path, options = {}) {
   try { payload = await res.json(); } catch { /* empty response */ }
   if (!res.ok) {
     if (res.status === 401) { logout(); throw new Error("Your session expired. Please sign in again."); }
-    throw new Error(payload.error || `Request failed (${res.status})`);
+    const message = typeof payload.error === "string"
+      ? payload.error
+      : payload.error?.message || `Request failed (${res.status})`;
+    throw new Error(message);
   }
   return payload;
 }
@@ -39,7 +42,7 @@ $("loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const err = $("loginError"); err.hidden = true;
   try {
-    const data = await api("/api/admin/login", { method: "POST", body: JSON.stringify({ email: $("loginEmail").value.trim(), password: $("loginPassword").value }) });
+    const data = await api("/api/admin/login", { method: "POST", body: JSON.stringify({ username: $("loginEmail").value.trim(), password: $("loginPassword").value }) });
     state.token = data.token; state.admin = data.admin;
     localStorage.setItem("pp_admin_token", data.token);
     enterApp();
