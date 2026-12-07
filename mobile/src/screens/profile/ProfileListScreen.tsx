@@ -198,7 +198,7 @@ export function ProfileListScreen({ navigation, route }: Props) {
                   { opacity: pressed ? 0.7 : 1 },
                 ]}
               >
-                <Avatar source={item.photo} size={58} online={item.online} />
+                <Avatar source={item.photo} size={58} online={item.online} initials={item.name} />
                 <View style={styles.person}>
                   <View style={styles.nameRow}>
                     <Text style={styles.name} numberOfLines={1}>

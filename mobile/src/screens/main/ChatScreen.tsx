@@ -141,7 +141,7 @@ export function ChatScreen({ navigation, route }: Props) {
             }
             style={styles.headerProfile}
           >
-            <Avatar source={profile.photo} size={38} online={profile.online} />
+            <Avatar source={profile.photo} size={38} online={profile.online} initials={profile.name} />
             <View style={styles.headerText}>
               <Text style={styles.headerName} numberOfLines={1}>
                 {profile.name}
@@ -209,7 +209,7 @@ export function ChatScreen({ navigation, route }: Props) {
         >
           {messages.length === 0 ? (
             <View style={styles.newMatch}>
-              <Avatar source={profile.photo} size={88} online={profile.online} />
+              <Avatar source={profile.photo} size={88} online={profile.online} initials={profile.name} />
               <Text style={styles.matchTitle}>
                 You matched with {profile.name.split(" ")[0]}
               </Text>

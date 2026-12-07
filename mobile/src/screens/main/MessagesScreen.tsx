@@ -108,7 +108,7 @@ export function MessagesScreen() {
                   { opacity: pressed ? 0.72 : 1 },
                 ]}
               >
-                <Avatar source={profile.photo} size={60} online={profile.online} />
+                <Avatar source={profile.photo} size={60} online={profile.online} initials={profile.name} />
                 <View style={styles.rowText}>
                   <View style={styles.topLine}>
                     <Text

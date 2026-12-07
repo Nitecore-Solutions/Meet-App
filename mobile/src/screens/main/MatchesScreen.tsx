@@ -147,7 +147,7 @@ export function MatchesScreen() {
             size={34}
             online
             onPress={() => navigation.navigate("MyProfile")}
-            initials="PP"
+            initials={user?.name ?? "Me"}
           />
         </View>
       </View>

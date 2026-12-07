@@ -51,7 +51,7 @@ export function OnlineScreen() {
                 { opacity: pressed ? 0.7 : 1 },
               ]}
             >
-              <Avatar source={item.photo} size={64} online={item.online} />
+              <Avatar source={item.photo} size={64} online={item.online} initials={item.name} />
               <View style={styles.personText}>
                 <View style={styles.nameRow}>
                   <Text style={styles.name} numberOfLines={1}>

@@ -27,6 +27,25 @@ function initials(name) { return (name || "?").trim().split(/\s+/).slice(0, 2).m
 function fmtDate(v) { if (!v) return "—"; const d = new Date(v); return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString(); }
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 
+function avatarHtml(user, cls = "avatar-sm") {
+  const label = esc(initials(user?.name || user?.email || "?"));
+  if (user?.avatarUrl) {
+    return `<img class="${cls} avatar-img" src="${esc(user.avatarUrl)}" alt="" data-fallback="${label}">`;
+  }
+  return `<span class="${cls}">${label}</span>`;
+}
+function wireAvatars(root = document) {
+  root.querySelectorAll("img[data-fallback]:not([data-wired])").forEach((img) => {
+    img.dataset.wired = "1";
+    img.addEventListener("error", () => {
+      const span = document.createElement("span");
+      span.className = img.className.replace("avatar-img", "").trim();
+      span.textContent = img.dataset.fallback;
+      img.replaceWith(span);
+    });
+  });
+}
+
 function toast(msg) { const el = $("toast"); el.textContent = msg; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 3200); }
 
 function confirmDialog(title, text, onConfirm) {
@@ -72,8 +91,7 @@ function switchTab(tab) {
 }
 document.querySelectorAll(".nav-item").forEach((b) => { b.onclick = () => switchTab(b.dataset.tab); });
 document.querySelectorAll("[data-goto]").forEach((b) => { b.onclick = () => switchTab(b.dataset.goto); });
-setInterval(() => { $("clock").textContent = new Date().toLocaleTimeString(); }, 1000);
-$("clock").textContent = new Date().toLocaleTimeString();
+
 
 /* ---------- overview ---------- */
 async function loadOverview() {
@@ -106,7 +124,7 @@ function renderUsers() {
   });
   $("usersTable").innerHTML = `<div class="table-head"><div>User</div><div>Email</div><div>Joined</div><div>Status</div><div>Actions</div></div>` +
     (list.length ? list.map((u) => `<div class="table-row">
-      <div class="user-cell"><span class="avatar-sm">${esc(initials(u.name || u.email))}</span><div><strong>${esc(u.name || "No name")}</strong><span>${esc(u.city || "")}</span></div></div>
+      <div class="user-cell">${avatarHtml(u)}<div><strong>${esc(u.name || "No name")}</strong><span>${esc(u.city || "")}</span></div></div>
       <div>${esc(u.email || "—")}</div><div>${esc(fmtDate(u.createdAt))}</div>
       <div><span class="status ${u.blocked ? "blocked" : "active"}">${u.blocked ? "Blocked" : "Active"}</span></div>
       <div class="actions">
@@ -132,7 +150,8 @@ function renderUsers() {
     });
   }; });
   const recent = state.users.slice(0, 5);
-  $("recentUsers").innerHTML = recent.length ? recent.map((u) => `<div class="row"><span class="avatar-sm">${esc(initials(u.name || u.email))}</span><div class="row-main"><strong>${esc(u.name || "No name")}</strong><span>${esc(u.email || "")}</span></div><span class="status ${u.blocked ? "blocked" : "active"}">${u.blocked ? "Blocked" : "Active"}</span></div>`).join("") : `<div class="empty">No users yet.</div>`;
+  $("recentUsers").innerHTML = recent.length ? recent.map((u) => `<div class="row">${avatarHtml(u)}<div class="row-main"><strong>${esc(u.name || "No name")}</strong><span>${esc(u.email || "")}</span></div><span class="status ${u.blocked ? "blocked" : "active"}">${u.blocked ? "Blocked" : "Active"}</span></div>`).join("") : `<div class="empty">No users yet.</div>`;
+  wireAvatars($("recentUsers")); wireAvatars($("usersTable"));
 }
 $("userSearch").oninput = renderUsers;
 $("userStatus").onchange = renderUsers;
@@ -146,19 +165,21 @@ function renderChats() {
   const q = $("chatSearch").value.trim().toLowerCase();
   const list = state.chats.filter((c) => !q || `${c.userA?.name} ${c.userA?.email} ${c.userB?.name} ${c.userB?.email} ${c.id}`.toLowerCase().includes(q));
   $("chatCount").textContent = `${list.length} thread${list.length === 1 ? "" : "s"}`;
-  $("chatList").innerHTML = list.length ? list.map((c) => `<div class="chat-item" data-chat="${esc(c.id)}"><span class="avatar-sm">♥</span><div><strong>${esc(c.userA?.name || "?")} ↔ ${esc(c.userB?.name || "?")}</strong><span>${esc(c.userA?.email || "")} · ${esc(c.userB?.email || "")}</span><span>${Number(c.messageCount || 0)} messages · ${esc(fmtDate(c.lastMessageAt))}</span></div></div>`).join("") : `<div class="empty">No conversations found.</div>`;
+  $("chatList").innerHTML = list.length ? list.map((c) => `<div class="chat-item" data-chat="${esc(c.id)}">${avatarHtml(c.userA)}<div><strong>${esc(c.userA?.name || "?")} ↔ ${esc(c.userB?.name || "?")}</strong><span>${esc(c.userA?.email || "")} · ${esc(c.userB?.email || "")}</span><span>${Number(c.messageCount || 0)} messages · ${esc(fmtDate(c.lastMessageAt))}</span></div></div>`).join("") : `<div class="empty">No conversations found.</div>`;
   $("chatList").querySelectorAll("[data-chat]").forEach((el) => { el.onclick = () => openChat(el.dataset.chat); });
   const recent = state.chats.slice(0, 5);
-  $("recentChats").innerHTML = recent.length ? recent.map((c) => `<div class="row"><span class="avatar-sm">✉</span><div class="row-main"><strong>${esc(c.userA?.name || "?")} ↔ ${esc(c.userB?.name || "?")}</strong><span>${Number(c.messageCount || 0)} messages · ${esc(fmtDate(c.lastMessageAt))}</span></div></div>`).join("") : `<div class="empty">No conversations yet.</div>`;
+  $("recentChats").innerHTML = recent.length ? recent.map((c) => `<div class="row">${avatarHtml(c.userA)}<div class="row-main"><strong>${esc(c.userA?.name || "?")} ↔ ${esc(c.userB?.name || "?")}</strong><span>${Number(c.messageCount || 0)} messages · ${esc(fmtDate(c.lastMessageAt))}</span></div></div>`).join("") : `<div class="empty">No conversations yet.</div>`;
+  wireAvatars($("chatList")); wireAvatars($("recentChats"));
 }
 async function openChat(id) {
   document.querySelectorAll(".chat-item").forEach((el) => el.classList.toggle("active", el.dataset.chat === id));
   try {
     const c = state.chats.find((x) => x.id === id);
     state.currentChat = c;
-    $("chatThreadHead").innerHTML = `<div><h3>${esc(c?.userA?.name || "?")} ↔ ${esc(c?.userB?.name || "?")}</h3><span class="pill">${esc(c?.userA?.email || "")} · ${esc(c?.userB?.email || "")}</span></div>`;
+    $("chatThreadHead").innerHTML = `<div class="thread-head"><div class="pair-avatars">${avatarHtml(c?.userA)}${avatarHtml(c?.userB)}</div><div><h3>${esc(c?.userA?.name || "?")} ↔ ${esc(c?.userB?.name || "?")}</h3><span class="pill">${esc(c?.userA?.email || "")} · ${esc(c?.userB?.email || "")}</span></div></div>`;
     const messages = await api(`/api/admin/conversations/${encodeURIComponent(id)}/messages`);
-    $("chatThread").innerHTML = messages.length ? messages.map((m) => `<div class="bubble ${m.mine ? "mine" : "theirs"}">${m.type === "text" ? esc(m.text) : `<em>${esc(m.type || "media")}</em>`}<span class="meta">${esc(m.senderName || "")} · ${esc(fmtDate(m.createdAt))}</span></div>`).join("") : `<div class="empty">No messages in this conversation.</div>`;
+    $("chatThread").innerHTML = messages.length ? messages.map((m) => `<div class="bubble-wrap ${m.mine ? "mine" : ""}">${avatarHtml({ name: m.senderName, avatarUrl: m.senderAvatarUrl }, "msg-avatar")}<div class="bubble ${m.mine ? "mine" : "theirs"}">${m.type === "text" ? esc(m.text) : `<em>${esc(m.type || "media")}</em>`}<span class="meta">${esc(m.senderName || "")} · ${esc(fmtDate(m.createdAt))}</span></div></div>`).join("") : `<div class="empty">No messages in this conversation.</div>`;
+    wireAvatars($("chatThreadHead")); wireAvatars($("chatThread"));
     $("chatThread").scrollTop = $("chatThread").scrollHeight;
   } catch (e) { toast(e.message); }
 }

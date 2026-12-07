@@ -4,6 +4,8 @@ import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import { config } from "../config";
 import { query, queryOne } from "../db";
+import { getAvatarForUser, listUserPhotos } from "../services/media";
+import { findUserById } from "../services/users";
 import { localFilePath } from "../services/storage";
 import { nowIso } from "../utils/crypto";
 import { notFound, unauthorized } from "../utils/errors";
@@ -44,6 +46,24 @@ function bearer(req: { header(name: string): string | undefined }) {
   const [scheme, token] = header.split(/\s+/, 2);
   if (!scheme || scheme.toLowerCase() !== "bearer" || !token) return null;
   return token;
+}
+
+/** Profile picture for admin views: uploaded avatar first, then first gallery photo. */
+async function avatarUrlFor(userId: string): Promise<string | null> {
+  const user = await findUserById(userId);
+  if (!user) return null;
+  const avatar = await getAvatarForUser(user);
+  if (avatar?.url) return avatar.url;
+  const photos = await listUserPhotos(userId);
+  return photos.find((photo) => photo.status === "ready" && photo.url)?.url ?? null;
+}
+
+async function avatarMap(ids: string[]): Promise<Map<string, string | null>> {
+  const unique = [...new Set(ids)];
+  const pairs = await Promise.all(
+    unique.map(async (id) => [id, await avatarUrlFor(id)] as const)
+  );
+  return new Map(pairs);
 }
 
 const requireAdmin: RequestHandler = (req, _res, next) => {
@@ -123,6 +143,7 @@ adminRouter.get("/users", requireAdmin, async (_req, res) => {
       ORDER BY u.created_at DESC
       LIMIT 500`
   )).rows;
+  const avatars = await avatarMap(rows.map((u) => u.id));
   res.json(
     rows.map((u) => ({
       id: u.id,
@@ -133,6 +154,7 @@ adminRouter.get("/users", requireAdmin, async (_req, res) => {
       isPlus: u.is_plus,
       emailVerified: u.email_verified,
       blocked: u.blocked,
+      avatarUrl: avatars.get(u.id) ?? null,
     }))
   );
 });
@@ -159,13 +181,14 @@ adminRouter.get("/conversations", requireAdmin, async (_req, res) => {
       ORDER BY COALESCE(mt.last_message_at, mt.created_at) DESC
       LIMIT 300`
   )).rows;
+  const avatars = await avatarMap(rows.flatMap((c) => [c.a_id, c.b_id]));
   res.json(
     rows.map((c) => ({
       id: c.id,
       messageCount: c.message_count,
       lastMessageAt: c.last_message_at ?? c.created_at,
-      userA: { id: c.a_id, name: c.a_name, email: c.a_email },
-      userB: { id: c.b_id, name: c.b_name, email: c.b_email },
+      userA: { id: c.a_id, name: c.a_name, email: c.a_email, avatarUrl: avatars.get(c.a_id) ?? null },
+      userB: { id: c.b_id, name: c.b_name, email: c.b_email, avatarUrl: avatars.get(c.b_id) ?? null },
     }))
   );
 });
@@ -197,12 +220,14 @@ adminRouter.get("/conversations/:id/messages", requireAdmin, async (req, res) =>
       LIMIT 500`,
     [req.params.id]
   )).rows;
+  const avatars = await avatarMap(rows.map((m) => m.sender_id));
   res.json(
     rows.map((m) => ({
       id: m.id,
       senderId: m.sender_id,
       senderName: m.sender_name,
       senderEmail: m.sender_email,
+      senderAvatarUrl: avatars.get(m.sender_id) ?? null,
       type: m.type,
       text: m.text,
       mediaId: m.media_id,
@@ -252,6 +277,9 @@ adminRouter.delete("/users/:id", requireAdmin, async (req, res) => {
       }
     })
   );
+  // Remove conversations first so chat history is definitely gone even if a
+  // future schema change weakens the foreign-key cascades.
+  await query("DELETE FROM matches WHERE user_a_id = $1 OR user_b_id = $1", [user.id]);
   await query("DELETE FROM users WHERE id = $1", [user.id]);
   res.json({ ok: true, email: user.email });
 });
