@@ -61,12 +61,54 @@ $("loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const err = $("loginError"); err.hidden = true;
   try {
-    const data = await api("/api/admin/login", { method: "POST", body: JSON.stringify({ username: $("loginEmail").value.trim(), password: $("loginPassword").value }) });
+    const data = await api("/api/admin/login", { method: "POST", body: JSON.stringify({ email: $("loginEmail").value.trim(), password: $("loginPassword").value }) });
     state.token = data.token; state.admin = data.admin;
     localStorage.setItem("pp_admin_token", data.token);
     enterApp();
   } catch (ex) { err.textContent = ex.message; err.hidden = false; }
 });
+
+/* ---------- forgot password (email + 6-digit code) ---------- */
+$("showForgot").onclick = () => {
+  $("loginForm").hidden = true; $("forgotForm").hidden = false;
+  $("forgotEmail").value = $("loginEmail").value || "kpintu882@gmail.com";
+  $("forgotError").hidden = true; $("devCodeBox").hidden = true;
+};
+$("backToLogin").onclick = () => {
+  $("forgotForm").hidden = true; $("loginForm").hidden = false;
+  $("forgotError").hidden = true;
+};
+$("sendCode").onclick = async () => {
+  const err = $("forgotError"); err.hidden = true;
+  try {
+    const data = await api("/api/admin/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email: $("forgotEmail").value.trim() }),
+    });
+    toast("Code sent to your admin email.");
+    if (data.devCode) {
+      const box = $("devCodeBox");
+      box.textContent = `Dev code: ${data.devCode}`;
+      box.hidden = false;
+    }
+  } catch (e) { err.textContent = e.message; err.hidden = false; }
+};
+$("doReset").onclick = async () => {
+  const err = $("forgotError"); err.hidden = true;
+  try {
+    await api("/api/admin/reset-password", {
+      method: "POST",
+      body: JSON.stringify({
+        email: $("forgotEmail").value.trim(),
+        code: $("resetCode").value.trim(),
+        newPassword: $("resetPassword").value,
+      }),
+    });
+    toast("Password reset. Sign in with your new password.");
+    $("resetCode").value = ""; $("resetPassword").value = "";
+    $("forgotForm").hidden = true; $("loginForm").hidden = false;
+  } catch (e) { err.textContent = e.message; err.hidden = false; }
+};
 
 function logout() {
   state.token = null; state.admin = null; localStorage.removeItem("pp_admin_token");
@@ -85,7 +127,7 @@ async function enterApp() {
 /* ---------- navigation ---------- */
 function switchTab(tab) {
   document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
-  ["overview", "users", "chats"].forEach((t) => { $("tab-" + t).hidden = t !== tab; });
+  ["overview", "users", "chats", "reports", "moderation", "payments", "plans", "blocks", "settings"].forEach((t) => { $("tab-" + t).hidden = t !== tab; });
   const titles = {
     overview: ["Overview", "A quick look at your community"],
     users: ["User management", "Search, block and remove members"],
@@ -95,7 +137,7 @@ function switchTab(tab) {
     payments: ["Payments", "Transactions, refunds and manual adjustments"],
     plans: ["Plans & Promos", "Edit pricing, durations and promo codes"],
     blocks: ["Blocks & Grievances", "Who blocked whom and suspended accounts"],
-    settings: ["Account settings", "Change your admin username or password"],
+    settings: ["Account settings", "Change your admin email or password"],
   };
   $("pageTitle").textContent = titles[tab][0]; $("pageSubtitle").textContent = titles[tab][1];
   const loaders = {
@@ -391,16 +433,15 @@ $("changePassword").onclick = async () => {
     toast("Password changed"); $("currentPassword").value = ""; $("newPassword").value = "";
   } catch (e) { toast(e.message); }
 };
-$("changeUsername").onclick = async () => {
+$("changeEmail").onclick = async () => {
   try {
-    const result = await api("/api/admin/account/username", {
+    const result = await api("/api/admin/account/email", {
       method: "POST",
-      body: JSON.stringify({ newUsername: $("newUsername").value, password: $("usernamePassword").value }),
+      body: JSON.stringify({ newEmail: $("newEmail").value, password: $("emailPassword").value }),
     });
     state.admin = result.admin;
-    $("adminName").textContent = result.admin.name;
-    $("adminAvatar").textContent = initials(result.admin.username);
-    toast("Username changed"); $("newUsername").value = ""; $("usernamePassword").value = "";
+    $("adminEmail").textContent = result.admin.email;
+    toast("Admin email changed"); $("newEmail").value = ""; $("emailPassword").value = "";
   } catch (e) { toast(e.message); }
 };
 

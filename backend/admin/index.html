@@ -19,14 +19,34 @@
         </div>
       </div>
       <form id="loginForm" class="form">
-        <label>Admin username
-          <input type="text" id="loginEmail" autocomplete="username" required placeholder="admin">
+        <label>Email address
+          <input type="email" id="loginEmail" autocomplete="username" required placeholder="admin@example.com" value="kpintu882@gmail.com">
         </label>
         <label>Password
           <input type="password" id="loginPassword" autocomplete="current-password" required placeholder="••••••••">
         </label>
         <div id="loginError" class="error" hidden></div>
         <button type="submit" class="btn primary full">Sign in</button>
+        <button type="button" id="showForgot" class="btn link full">Forgot password?</button>
+      </form>
+
+      <form id="forgotForm" class="form" hidden>
+        <h2 style="margin:0 0 6px;font-size:20px">Reset your password</h2>
+        <p class="muted" style="margin:0 0 18px">We'll email a 6-digit code to your admin address.</p>
+        <label>Email address
+          <input type="email" id="forgotEmail" required value="kpintu882@gmail.com">
+        </label>
+        <div id="forgotError" class="error" hidden></div>
+        <div id="devCodeBox" class="dev-code" hidden></div>
+        <button type="button" id="sendCode" class="btn soft full">Send code</button>
+        <label>6-digit code
+          <input type="text" id="resetCode" inputmode="numeric" maxlength="6" placeholder="000000">
+        </label>
+        <label>New password
+          <input type="password" id="resetPassword" minlength="8" placeholder="At least 8 characters">
+        </label>
+        <button type="button" id="doReset" class="btn primary full">Reset password</button>
+        <button type="button" id="backToLogin" class="btn link full">Back to sign in</button>
       </form>
       <p class="fineprint">Restricted area · Authorised administrators only</p>
     </div>
@@ -136,9 +156,9 @@
     <div class="panel settings-card">
       <div class="panel-head"><h3>Admin account</h3></div>
       <div class="settings-body">
-        <label>Admin username<input id="newUsername" class="search" placeholder="New username"></label>
-        <label>Confirm password<input id="usernamePassword" class="search" type="password" placeholder="Current password"></label>
-        <button id="changeUsername" class="btn soft">Change username</button>
+        <label>Admin email<input id="newEmail" class="search" type="email" placeholder="new-admin@example.com"></label>
+        <label>Confirm password<input id="emailPassword" class="search" type="password" placeholder="Current password"></label>
+        <button id="changeEmail" class="btn soft">Change email</button>
         <hr>
         <label>Current password<input id="currentPassword" class="search" type="password"></label>
         <label>New password<input id="newPassword" class="search" type="password" placeholder="At least 8 characters"></label>

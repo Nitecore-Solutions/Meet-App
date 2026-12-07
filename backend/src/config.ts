@@ -61,6 +61,7 @@ const paymentsMock = readBool("PAYMENTS_MOCK", !razorpayConfigured);
 const adminUsername = process.env.ADMIN_USERNAME ?? "admin";
 const adminPasswordHash = process.env.ADMIN_PASSWORD_HASH ?? "";
 const adminName = process.env.ADMIN_NAME ?? "Administrator";
+const adminEmail = (process.env.ADMIN_EMAIL ?? "kpintu882@gmail.com").trim().toLowerCase();
 if (isProduction && !adminPasswordHash) {
   throw new Error("ADMIN_PASSWORD_HASH is required in production");
 }
@@ -108,6 +109,7 @@ export const config = {
   },
   admin: {
     username: adminUsername,
+    email: adminEmail,
     passwordHash: adminPasswordHash,
     name: adminName,
   },

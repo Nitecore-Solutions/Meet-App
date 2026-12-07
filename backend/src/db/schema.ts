@@ -283,10 +283,18 @@ CREATE TABLE IF NOT EXISTS admin_blocks (
 -- password and username can be changed from the dashboard without editing .env.
 CREATE TABLE IF NOT EXISTS admin_credentials (
   username TEXT PRIMARY KEY,
+  email TEXT NOT NULL DEFAULT 'kpintu882@gmail.com',
   password_hash TEXT NOT NULL,
   display_name TEXT NOT NULL DEFAULT 'Administrator',
+  reset_code_hash TEXT,
+  reset_expires_at TIMESTAMPTZ,
+  reset_attempts INTEGER NOT NULL DEFAULT 0,
   updated_at TIMESTAMPTZ NOT NULL
 );
+ALTER TABLE admin_credentials ADD COLUMN IF NOT EXISTS email TEXT NOT NULL DEFAULT 'kpintu882@gmail.com';
+ALTER TABLE admin_credentials ADD COLUMN IF NOT EXISTS reset_code_hash TEXT;
+ALTER TABLE admin_credentials ADD COLUMN IF NOT EXISTS reset_expires_at TIMESTAMPTZ;
+ALTER TABLE admin_credentials ADD COLUMN IF NOT EXISTS reset_attempts INTEGER NOT NULL DEFAULT 0;
 
 -- Admin-editable plans/pricing (seeded from the compiled defaults on boot).
 CREATE TABLE IF NOT EXISTS admin_plans (

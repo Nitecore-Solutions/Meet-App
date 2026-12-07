@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import jwt from "jsonwebtoken";
 import { Router, type RequestHandler } from "express";
@@ -5,6 +6,7 @@ import { z } from "zod";
 import { config } from "../config";
 import { query, queryOne } from "../db";
 import { PLUS_PLANS } from "../services/billing";
+import { getEmailProvider } from "../services/email-providers";
 import {
   getAvatarForUser,
   getMediaRow,
@@ -13,7 +15,7 @@ import {
 } from "../services/media";
 import { findUserById } from "../services/users";
 import { localFilePath } from "../services/storage";
-import { nowIso, randomId } from "../utils/crypto";
+import { addMinutesIso, nowIso, randomId, sha256 } from "../utils/crypto";
 import { notFound, unauthorized } from "../utils/errors";
 import { hashPassword, verifyPassword } from "../utils/password";
 import { parseBody } from "../utils/validate";
@@ -56,18 +58,25 @@ function bearer(req: { header(name: string): string | undefined }) {
 
 type AdminCredentialRow = {
   username: string;
+  email: string;
   password_hash: string;
   display_name: string;
+  reset_code_hash: string | null;
+  reset_expires_at: string | null;
+  reset_attempts: number;
 };
 
 /** Seed the DB credentials once from .env so they can be changed in the UI. */
 export async function ensureAdminCredentials() {
   if (!config.admin.passwordHash) return;
   await query(
-    `INSERT INTO admin_credentials (username, password_hash, display_name, updated_at)
-     VALUES ($1, $2, $3, $4) ON CONFLICT (username) DO NOTHING`,
-    [config.admin.username, config.admin.passwordHash, config.admin.name, nowIso()]
+    `INSERT INTO admin_credentials (username, email, password_hash, display_name, updated_at)
+     VALUES ($1, $2, $3, $4, $5) ON CONFLICT (username) DO NOTHING`,
+    [config.admin.username, config.admin.email, config.admin.passwordHash, config.admin.name, nowIso()]
   );
+  await query("UPDATE admin_credentials SET email = $1 WHERE email IS NULL OR email = ''", [
+    config.admin.email,
+  ]);
   for (const plan of PLUS_PLANS) {
     await query(
       `INSERT INTO admin_plans (id, label, months, price, per_month, badge, active, updated_at)
@@ -79,7 +88,9 @@ export async function ensureAdminCredentials() {
 
 async function getAdminCredential(): Promise<AdminCredentialRow | null> {
   return queryOne<AdminCredentialRow>(
-    "SELECT username, password_hash, display_name FROM admin_credentials LIMIT 1"
+    `SELECT username, email, password_hash, display_name, reset_code_hash,
+            reset_expires_at, reset_attempts
+       FROM admin_credentials LIMIT 1`
   );
 }
 
@@ -119,7 +130,7 @@ const requireAdmin: RequestHandler = async (req, _res, next) => {
 };
 
 const loginSchema = z.object({
-  username: z.string().trim().min(1).max(80),
+  email: z.string().trim().email("Enter a valid email address.").max(254),
   password: z.string().min(1).max(200),
 });
 
@@ -129,15 +140,16 @@ adminRouter.post("/login", async (req, res) => {
   if (!storedHash) {
     throw new Error("ADMIN_PASSWORD_HASH is not configured on the server.");
   }
-  const { username, password } = parseBody(loginSchema, req.body);
-  if (username.toLowerCase() !== (credential?.username ?? config.admin.username).toLowerCase()) {
-    throw unauthorized("INVALID_CREDENTIALS", "Incorrect admin username or password.");
+  const { email, password } = parseBody(loginSchema, req.body);
+  if (email.toLowerCase() !== (credential?.email ?? config.admin.email).toLowerCase()) {
+    throw unauthorized("INVALID_CREDENTIALS", "Incorrect admin email or password.");
   }
   if (!(await verifyPassword(password, storedHash))) {
-    throw unauthorized("INVALID_CREDENTIALS", "Incorrect admin username or password.");
+    throw unauthorized("INVALID_CREDENTIALS", "Incorrect admin email or password.");
   }
   const admin = {
     username: credential?.username ?? config.admin.username,
+    email: credential?.email ?? config.admin.email,
     name: credential?.display_name ?? config.admin.name,
   };
   res.json({ token: signAdminToken(admin.username), admin });
@@ -148,6 +160,7 @@ adminRouter.get("/session", requireAdmin, async (_req, res) => {
   res.json({
     admin: {
       username: credential?.username ?? config.admin.username,
+      email: credential?.email ?? config.admin.email,
       name: credential?.display_name ?? config.admin.name,
     },
   });
@@ -373,6 +386,88 @@ adminRouter.post("/account/username", requireAdmin, async (req, res) => {
     nowIso(),
   ]);
   res.json({ admin: { username: newUsername, name: credential.display_name } });
+});
+
+const emailSchema = z.object({
+  newEmail: z.string().trim().email("Enter a valid email address.").max(254),
+  password: z.string().min(1).max(200),
+});
+adminRouter.post("/account/email", requireAdmin, async (req, res) => {
+  const credential = await getAdminCredential();
+  if (!credential) throw notFound("ADMIN_NOT_CONFIGURED", "Admin account is not configured.");
+  const { newEmail, password } = parseBody(emailSchema, req.body);
+  if (!(await verifyPassword(password, credential.password_hash))) {
+    throw unauthorized("INVALID_CREDENTIALS", "Password is incorrect.");
+  }
+  await query("UPDATE admin_credentials SET email = $1, updated_at = $2", [
+    newEmail.toLowerCase(),
+    nowIso(),
+  ]);
+  res.json({ admin: { username: credential.username, email: newEmail.toLowerCase(), name: credential.display_name } });
+});
+
+/* ------------------------ admin forgot password ----------------------- */
+const emailOnlySchema = z.object({
+  email: z.string().trim().email("Enter a valid email address.").max(254),
+});
+adminRouter.post("/forgot-password", async (req, res) => {
+  const { email } = parseBody(emailOnlySchema, req.body);
+  const credential = await getAdminCredential();
+  if (!credential || email.toLowerCase() !== credential.email.toLowerCase()) {
+    // Do not reveal whether the address exists.
+    res.json({ ok: true, ...(config.email.devMode ? { devCode: "123456" } : {}) });
+    return;
+  }
+  const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
+  await query(
+    `UPDATE admin_credentials
+        SET reset_code_hash = $1, reset_expires_at = $2, reset_attempts = 0, updated_at = $3`,
+    [sha256(code), addMinutesIso(10), nowIso()]
+  );
+  await getEmailProvider().send({
+    kind: "login",
+    to: credential.email,
+    name: credential.display_name,
+    code,
+  });
+  const provider = getEmailProvider();
+  res.json({
+    ok: true,
+    ...(config.email.devMode || provider.exposesSecrets ? { devCode: code } : {}),
+  });
+});
+
+const adminResetSchema = z.object({
+  email: z.string().trim().email("Enter a valid email address.").max(254),
+  code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code."),
+  newPassword: z.string().min(8).max(200),
+});
+adminRouter.post("/reset-password", async (req, res) => {
+  const input = parseBody(adminResetSchema, req.body);
+  const credential = await getAdminCredential();
+  const expired =
+    !credential?.reset_expires_at ||
+    new Date(credential.reset_expires_at).getTime() < Date.now();
+  if (
+    !credential ||
+    input.email.toLowerCase() !== credential.email.toLowerCase() ||
+    !credential.reset_code_hash ||
+    expired ||
+    credential.reset_attempts >= 5
+  ) {
+    throw unauthorized("INVALID_RESET", "The reset code is invalid or has expired.");
+  }
+  if (sha256(input.code) !== credential.reset_code_hash) {
+    await query("UPDATE admin_credentials SET reset_attempts = reset_attempts + 1", []);
+    throw unauthorized("INVALID_RESET", "That code is not correct.");
+  }
+  await query(
+    `UPDATE admin_credentials
+        SET password_hash = $1, reset_code_hash = NULL, reset_expires_at = NULL,
+            reset_attempts = 0, updated_at = $2`,
+    [await hashPassword(input.newPassword), nowIso()]
+  );
+  res.json({ ok: true });
 });
 
 /* ------------------------------ block log ------------------------------ */

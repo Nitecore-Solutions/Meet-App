@@ -38,6 +38,7 @@ button { cursor:pointer; }
 .form input,.search,.select { width:100%; border:1px solid var(--line); background:var(--canvas); border-radius:12px; padding:12px 14px; margin-top:7px; outline:none; color:var(--ink); }
 .form input:focus,.search:focus,.select:focus { border-color:var(--primary); background:#fff; box-shadow:0 0 0 3px var(--primary-soft); }
 .error { color:var(--danger); background:var(--danger-soft); padding:10px 12px; border-radius:10px; margin-bottom:14px; font-size:13px; }
+.dev-code { color:var(--violet); background:var(--violet-soft); padding:10px 12px; border-radius:10px; margin-bottom:14px; font-size:13px; font-weight:800; letter-spacing:2px; text-align:center; }
 .fineprint { text-align:center; color:var(--faint); font-size:11px; margin:20px 0 0; }
 
 /* Layout */
