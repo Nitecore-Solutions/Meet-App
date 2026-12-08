@@ -15,7 +15,7 @@ import {
 } from "../services/media";
 import { findUserById } from "../services/users";
 import { localFilePath } from "../services/storage";
-import { addMinutesIso, nowIso, randomId, sha256 } from "../utils/crypto";
+import { addMinutesIso, addMonthsIso, nowIso, randomId, sha256 } from "../utils/crypto";
 import { notFound, unauthorized } from "../utils/errors";
 import { hashPassword, verifyPassword } from "../utils/password";
 import { parseBody } from "../utils/validate";
@@ -344,6 +344,101 @@ adminRouter.delete("/users/:id", requireAdmin, async (req, res) => {
   // future schema change weakens the foreign-key cascades.
   await query("DELETE FROM matches WHERE user_a_id = $1 OR user_b_id = $1", [user.id]);
   await query("DELETE FROM users WHERE id = $1", [user.id]);
+  res.json({ ok: true, email: user.email });
+});
+
+/* ----------------------- manual subscription grant -------------------- */
+adminRouter.get("/users/:id/subscriptions", requireAdmin, async (req, res) => {
+  const rows = (await query(
+    `SELECT id, plan_id, provider, status, starts_at, ends_at, auto_renew, created_at, cancelled_at
+       FROM subscriptions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`,
+    [req.params.id]
+  )).rows;
+  res.json(rows);
+});
+
+const grantSchema = z.object({ planId: z.string().trim().min(1).max(40) });
+adminRouter.post("/users/:id/subscription", requireAdmin, async (req, res) => {
+  const { planId } = parseBody(grantSchema, req.body);
+  const plan = await queryOne<{ label: string; months: number }>(
+    "SELECT label, months FROM admin_plans WHERE id = $1 AND active = TRUE",
+    [planId]
+  );
+  if (!plan) throw notFound("PLAN_NOT_FOUND", "Choose an active plan.");
+  const user = await queryOne<{ id: string; email: string; plus_expires_at: string | null }>(
+    "SELECT id, email, plus_expires_at FROM users WHERE id = $1",
+    [req.params.id]
+  );
+  if (!user) throw notFound("USER_NOT_FOUND", "That user no longer exists.");
+  const now = nowIso();
+  const startsAt = now;
+  const proposedEnd = addMonthsIso(plan.months);
+  const endsAt =
+    user.plus_expires_at && new Date(user.plus_expires_at).getTime() > new Date(proposedEnd).getTime()
+      ? user.plus_expires_at
+      : proposedEnd;
+  const subscriptionId = randomId();
+  await query(
+    `INSERT INTO subscriptions
+       (id, user_id, plan_id, provider, status, starts_at, ends_at, auto_renew, created_at, updated_at)
+     VALUES ($1,$2,$3,'admin','active',$4,$5,FALSE,$6,$6)`,
+    [subscriptionId, user.id, planId, startsAt, endsAt, now]
+  );
+  await query(
+    "UPDATE users SET is_plus = TRUE, plus_expires_at = $1, updated_at = $2 WHERE id = $3",
+    [endsAt, now, user.id]
+  );
+  const admin = await getAdminCredential();
+  await query(
+    `INSERT INTO admin_adjustments (id, user_id, checkout_id, type, amount, reason, created_by, created_at)
+     VALUES ($1,$2,$3,'adjustment',0,$4,$5,$6)`,
+    [
+      randomId(),
+      user.id,
+      null,
+      `Admin enabled ${plan.label} (${plan.months} month) subscription for ${user.email}`,
+      admin?.username ?? "admin",
+      now,
+    ]
+  );
+  res.json({ ok: true, endsAt });
+});
+
+/* ------------------------- quick user refunds -------------------------- */
+adminRouter.get("/users/:id/refunds", requireAdmin, async (req, res) => {
+  const rows = (await query(
+    "SELECT * FROM admin_adjustments WHERE user_id = $1 AND type = 'refunded' ORDER BY created_at DESC",
+    [req.params.id]
+  )).rows;
+  res.json(rows);
+});
+
+const refundSchema = z.object({
+  amount: z.number().int().min(0),
+  reason: z.string().trim().min(3).max(500),
+  checkoutId: z.string().trim().max(64).nullable().optional(),
+});
+adminRouter.post("/users/:id/refund", requireAdmin, async (req, res) => {
+  const input = parseBody(refundSchema, req.body);
+  const user = await queryOne<{ id: string; email: string }>(
+    "SELECT id, email FROM users WHERE id = $1",
+    [req.params.id]
+  );
+  if (!user) throw notFound("USER_NOT_FOUND", "That user no longer exists.");
+  const admin = await getAdminCredential();
+  await query(
+    `INSERT INTO admin_adjustments (id, user_id, checkout_id, type, amount, reason, created_by, created_at)
+     VALUES ($1,$2,$3,'refunded',$4,$5,$6,$7)`,
+    [
+      randomId(),
+      user.id,
+      input.checkoutId ?? null,
+      input.amount,
+      input.reason,
+      admin?.username ?? "admin",
+      nowIso(),
+    ]
+  );
   res.json({ ok: true, email: user.email });
 });
 

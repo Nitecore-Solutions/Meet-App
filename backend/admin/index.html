@@ -62,6 +62,7 @@
       <nav class="nav">
         <button class="nav-item active" data-tab="overview"><span class="icon">◈</span> Overview</button>
         <button class="nav-item" data-tab="users"><span class="icon">♙</span> User management</button>
+        <button class="nav-item" data-tab="subscription"><span class="icon">♛</span> Subscription</button>
         <button class="nav-item" data-tab="chats"><span class="icon">✉</span> Chat history</button>
         <button class="nav-item" data-tab="reports"><span class="icon">⚑</span> Reports</button>
         <button class="nav-item" data-tab="moderation"><span class="icon">◐</span> Moderation</button>
@@ -104,6 +105,24 @@
         <div class="panel"><div id="usersTable" class="table"></div></div>
       </section>
 
+      <!-- SUBSCRIPTION -->
+      <section id="tab-subscription" class="tab-panel" hidden>
+        <div class="panel">
+          <div class="panel-head"><h3>Find a user</h3><button id="refreshSubUsers" class="btn soft">Refresh users</button></div>
+          <div class="toolbar" style="padding:16px 18px 0"><input id="subUserSearch" class="search" placeholder="Search by name or email…"></div>
+          <div id="subUserResults" class="rows"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h3>Enable a subscription</h3></div>
+          <div class="promo-form">
+            <div id="subSelected" class="row-main"><strong>No user selected</strong><span>Search above and choose a user.</span></div>
+            <select id="subPlan" class="select" style="width:200px"></select>
+            <button id="grantSub" class="btn primary">Enable Plus</button>
+          </div>
+          <div id="subCurrent" class="rows"></div>
+        </div>
+      </section>
+
       <!-- CHATS -->
       <section id="tab-chats" class="tab-panel" hidden>
         <div class="chat-layout">
@@ -133,6 +152,17 @@
 
   <!-- PAYMENTS -->
   <section id="tab-payments" class="tab-panel" hidden>
+    <div class="panel">
+      <div class="panel-head"><h3>Quick refund</h3><span class="pill">No gateway needed</span></div>
+      <div class="promo-form">
+        <input id="refundSearch" class="search" placeholder="Find user by name or email…">
+        <input id="refundAmount" class="search" type="number" placeholder="Amount (₹)">
+        <input id="refundReason" class="search" placeholder="Reason (e.g. duplicate charge)">
+        <button id="issueRefund" class="btn primary">Issue refund</button>
+      </div>
+      <div id="refundSelected" class="rows"></div>
+      <div id="refundHistory" class="rows"></div>
+    </div>
     <div class="panel"><div class="panel-head"><h3>Transactions</h3><button id="refreshPayments" class="btn soft">Refresh</button></div><div id="transactionsTable" class="table"></div></div>
     <div class="panel"><div class="panel-head"><h3>Adjustments &amp; refund log</h3></div><div id="adjustmentsTable" class="rows"></div></div>
   </section>

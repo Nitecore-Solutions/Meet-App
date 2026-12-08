@@ -1,6 +1,6 @@
 /* PagalPagal Admin Console — UI matches the app's design language. */
 const $ = (id) => document.getElementById(id);
-const state = { token: localStorage.getItem("pp_admin_token"), admin: null, users: [], chats: [], currentChat: null };
+const state = { token: localStorage.getItem("pp_admin_token"), admin: null, users: [], chats: [], currentChat: null, subUser: null, subPlans: [], refundUser: null };
 
 async function api(path, options = {}) {
   const res = await fetch(path, {
@@ -127,10 +127,11 @@ async function enterApp() {
 /* ---------- navigation ---------- */
 function switchTab(tab) {
   document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
-  ["overview", "users", "chats", "reports", "moderation", "payments", "plans", "blocks", "settings"].forEach((t) => { $("tab-" + t).hidden = t !== tab; });
+  ["overview", "users", "subscription", "chats", "reports", "moderation", "payments", "plans", "blocks", "settings"].forEach((t) => { $("tab-" + t).hidden = t !== tab; });
   const titles = {
     overview: ["Overview", "A quick look at your community"],
     users: ["User management", "Search, block and remove members"],
+    subscription: ["Subscription", "Search a user and enable a Plus plan"],
     chats: ["Chat history", "Read conversations stored on the server"],
     reports: ["Reports", "User complaints sorted by priority"],
     moderation: ["Moderation", "Approve or reject pending photos and bios"],
@@ -141,7 +142,9 @@ function switchTab(tab) {
   };
   $("pageTitle").textContent = titles[tab][0]; $("pageSubtitle").textContent = titles[tab][1];
   const loaders = {
-    reports: loadReports, moderation: loadModeration, payments: loadPayments,
+    subscription: loadSubscriptionTab,
+    reports: loadReports, moderation: loadModeration,
+    payments: async () => { if (!state.users.length) await loadUsers(); renderRefundResults(); await loadPayments(); },
     plans: loadPlans, blocks: loadBlocks,
   };
   if (loaders[tab]) loaders[tab]();
@@ -242,6 +245,60 @@ async function openChat(id) {
 }
 $("chatSearch").oninput = renderChats;
 
+/* -------------------------- subscription ------------------------ */
+async function loadSubscriptionTab() {
+  try {
+    if (!state.users.length) state.users = await api("/api/admin/users");
+    if (!state.subPlans.length) state.subPlans = await api("/api/admin/plans");
+    $("subPlan").innerHTML = state.subPlans
+      .map((p) => `<option value="${esc(p.id)}">${esc(p.label)} · ₹${p.price} · ${p.months}m</option>`)
+      .join("");
+    renderSubUsers();
+    if (state.subUser) await loadSubCurrent();
+  } catch (e) { toast(e.message); }
+}
+function renderSubUsers() {
+  const q = $("subUserSearch").value.trim().toLowerCase();
+  const list = state.users
+    .filter((u) => !q || `${u.name || ""} ${u.email || ""}`.toLowerCase().includes(q))
+    .slice(0, 50);
+  $("subUserResults").innerHTML = list.length
+    ? list.map((u) => `<div class="row">${avatarHtml(u)}<div class="row-main"><strong>${esc(u.name || "No name")}</strong><span>${esc(u.email || "")} · ${u.isPlus ? "Plus active" : "Free"}</span></div><button class="btn soft small" data-subuser="${esc(u.id)}">Select</button></div>`).join("")
+    : `<div class="empty">No users found.</div>`;
+  wireAvatars($("subUserResults"));
+  $("subUserResults").querySelectorAll("[data-subuser]").forEach((b) => {
+    b.onclick = async () => {
+      state.subUser = state.users.find((u) => u.id === b.dataset.subuser);
+      $("subSelected").innerHTML = `<strong>${esc(state.subUser.name)}</strong><span>${esc(state.subUser.email)} · ${state.subUser.isPlus ? "Plus active" : "Free"}</span>`;
+      await loadSubCurrent();
+    };
+  });
+}
+async function loadSubCurrent() {
+  if (!state.subUser) return;
+  try {
+    const rows = await api(`/api/admin/users/${encodeURIComponent(state.subUser.id)}/subscriptions`);
+    $("subCurrent").innerHTML = rows.length
+      ? rows.map((s) => `<div class="row"><span class="avatar-sm">♛</span><div class="row-main"><strong>${esc(s.plan_id)} · ${esc(s.status)}</strong><span>${esc(s.provider)} · ${esc(fmtDate(s.starts_at))} → ${esc(s.ends_at ? fmtDate(s.ends_at) : "never")}</span></div></div>`).join("")
+      : `<div class="empty">No subscriptions on record for this user.</div>`;
+  } catch (e) { toast(e.message); }
+}
+$("subUserSearch").oninput = renderSubUsers;
+$("refreshSubUsers").onclick = async () => { await loadUsers(); await loadSubscriptionTab(); };
+$("grantSub").onclick = async () => {
+  if (!state.subUser) { toast("Select a user first."); return; }
+  try {
+    await api(`/api/admin/users/${encodeURIComponent(state.subUser.id)}/subscription`, {
+      method: "POST",
+      body: JSON.stringify({ planId: $("subPlan").value }),
+    });
+    toast("Subscription enabled without payment");
+    await loadUsers();
+    await loadSubscriptionTab();
+    await loadSubCurrent();
+  } catch (e) { toast(e.message); }
+};
+
 /* ---------------------------- reports ---------------------------- */
 async function loadReports() {
   try {
@@ -321,6 +378,54 @@ async function loadModeration() {
     });
   } catch (e) { toast(e.message); }
 }
+
+/* -------------------------- quick refund ------------------------ */
+function renderRefundResults() {
+  if (!state.users.length) return;
+  const q = $("refundSearch").value.trim().toLowerCase();
+  const list = state.users
+    .filter((u) => !q || `${u.name || ""} ${u.email || ""}`.toLowerCase().includes(q))
+    .slice(0, 20);
+  if (!q) {
+    $("refundSelected").innerHTML = `<div class="empty">Type a name or email to find a user.</div>`;
+    return;
+  }
+  $("refundSelected").innerHTML = list.length
+    ? list.map((u) => `<div class="row">${avatarHtml(u)}<div class="row-main"><strong>${esc(u.name || "No name")}</strong><span>${esc(u.email || "")}</span></div><button class="btn soft small" data-refunduser="${esc(u.id)}">Select</button></div>`).join("")
+    : `<div class="empty">No users found.</div>`;
+  wireAvatars($("refundSelected"));
+  $("refundSelected").querySelectorAll("[data-refunduser]").forEach((b) => {
+    b.onclick = async () => {
+      state.refundUser = state.users.find((u) => u.id === b.dataset.refunduser);
+      $("refundSelected").innerHTML = `<div class="row">${avatarHtml(state.refundUser)}<div class="row-main"><strong>Selected: ${esc(state.refundUser.name)}</strong><span>${esc(state.refundUser.email)}</span></div></div>`;
+      wireAvatars($("refundSelected"));
+      await loadRefundHistory();
+    };
+  });
+}
+async function loadRefundHistory() {
+  if (!state.refundUser) return;
+  try {
+    const rows = await api(`/api/admin/users/${encodeURIComponent(state.refundUser.id)}/refunds`);
+    $("refundHistory").innerHTML = rows.length
+      ? rows.map((r) => `<div class="row"><span class="avatar-sm">₹</span><div class="row-main"><strong>Refund ${money(r.amount)}</strong><span>${esc(r.reason)} · by ${esc(r.created_by)} · ${esc(fmtDate(r.created_at))}</span></div></div>`).join("")
+      : `<div class="empty">No refunds recorded for this user.</div>`;
+  } catch (e) { toast(e.message); }
+}
+$("refundSearch").oninput = renderRefundResults;
+$("issueRefund").onclick = async () => {
+  if (!state.refundUser) { toast("Select a user first."); return; }
+  try {
+    const amount = Math.round(Number($("refundAmount").value || 0) * 100);
+    await api(`/api/admin/users/${encodeURIComponent(state.refundUser.id)}/refund`, {
+      method: "POST",
+      body: JSON.stringify({ amount, reason: $("refundReason").value || "Manual refund by administrator" }),
+    });
+    toast("Refund recorded");
+    $("refundAmount").value = ""; $("refundReason").value = "";
+    await loadRefundHistory(); await loadPayments();
+  } catch (e) { toast(e.message); }
+};
 
 /* --------------------------- payments ---------------------------- */
 function money(paise) { return `₹${(Number(paise || 0) / 100).toFixed(2)}`; }
